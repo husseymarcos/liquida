@@ -27,6 +27,16 @@ export default function Index({ workspace, reps, canWrite }: Props) {
         }
     }
 
+    function rotatePortalToken(rep: RepProp) {
+        if (
+            window.confirm(
+                `¿Rotar el enlace del portal de ${rep.name}? El enlace actual dejará de funcionar de inmediato y vas a tener que compartir el nuevo.`,
+            )
+        ) {
+            router.post(`${baseUrl}/${rep.id}/rotate-portal-token`, {}, { preserveScroll: true });
+        }
+    }
+
     function toggleActive(rep: RepProp) {
         router.patch(`${baseUrl}/${rep.id}`, { active: !rep.active }, { preserveScroll: true });
     }
@@ -97,6 +107,13 @@ export default function Index({ workspace, reps, canWrite }: Props) {
                                                 <Link href={`${baseUrl}/${rep.id}/edit`} className={ghostButtonClass}>
                                                     Editar
                                                 </Link>
+                                                <button
+                                                    type="button"
+                                                    onClick={() => rotatePortalToken(rep)}
+                                                    className={ghostButtonClass}
+                                                >
+                                                    Rotar enlace
+                                                </button>
                                                 <button
                                                     type="button"
                                                     onClick={() => toggleActive(rep)}

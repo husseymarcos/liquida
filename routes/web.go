@@ -5,6 +5,7 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/config"
+	"go.laravel.com/middleware"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
@@ -14,6 +15,7 @@ import (
 	"app/handlers/importtemplates"
 	"app/handlers/periods"
 	"app/handlers/plans"
+	"app/handlers/portal"
 	"app/handlers/reps"
 	"app/handlers/sessions"
 	"app/handlers/statements"
@@ -22,6 +24,15 @@ import (
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
+
+	// Public rep portal: the token in the path is the only
+	// credential, so these routes deliberately sit outside admin
+	// auth. Invalid tokens answer 404 from the handler itself.
+	route.Middleware(middleware.CacheHeaders{NoCache: true, NoStore: true}).Group(func(route *routing.Router) {
+		route.Get("/s/{token}", portal.Show).Name("portal.show")
+		route.Get("/s/{token}/statements/{statement}/audit.csv", portal.AuditCSV).Name("portal.audit_csv")
+		route.Get("/s/{token}/statements/{statement}/statement.pdf", portal.ShowPDF).Name("portal.pdf")
+	})
 
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/login", sessions.Create).Name("login")
@@ -93,6 +104,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Update:  reps.Update,
 		Destroy: reps.Destroy,
 	})
+	workspace.Post("/reps/{rep}/rotate-portal-token", reps.RotatePortalToken).
+		Name("reps.rotate_portal_token")
 	workspace.Resource("plans", routing.Resource{
 		Index:   plans.Index,
 		Create:  plans.Create,

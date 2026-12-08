@@ -253,6 +253,30 @@ func Update(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.reps.index", "workspace", workspace.ID)
 }
 
+// RotatePortalToken replaces the rep's portal token with a fresh
+// unguessable one. The previous token stops working immediately
+// because portal lookup is an exact match against this column.
+func RotatePortalToken(r *web.Request) *web.Response {
+	workspace, rep, resp := workspaceAndRep(r)
+	if resp != nil {
+		return resp
+	}
+	if err := auth.Authorize(r, models.UpdateRep(&rep)); err != nil {
+		return web.Fail(err)
+	}
+
+	token, err := models.GeneratePortalToken()
+	if err != nil {
+		return web.Fail(err)
+	}
+	if err := model.Update(r, &rep, db.Values{"portal_token": token}); err != nil {
+		return web.Fail(err)
+	}
+
+	inertia.Flash(r, "toast", "Enlace del portal actualizado. El enlace anterior dejó de funcionar.")
+	return web.RedirectRoute("workspaces.reps.index", "workspace", workspace.ID)
+}
+
 func Destroy(r *web.Request) *web.Response {
 	workspace, rep, resp := workspaceAndRep(r)
 	if resp != nil {
