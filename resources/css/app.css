@@ -8,7 +8,16 @@
 
 @theme {
     --font-sans:
-        'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
+        'Inter', 'Instrument Sans', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji',
         'Segoe UI Symbol', 'Noto Color Emoji';
     --font-serif: 'Instrument Serif', ui-serif, Georgia, serif;
+    --color-brand: #5bdcf0;
+    --color-brand-mid: #14a3d4;
+    --color-brand-deep: #0b7db8;
+    --color-brand-tint: #e4f6fd;
+    --color-ink: #0b3b4d;
+    --color-ok: #2e7d6b;
+    --color-ok-bg: #e1f0e8;
+    --color-warn: #9a6b14;
+    --color-warn-bg: #fbf0dc;
 }
