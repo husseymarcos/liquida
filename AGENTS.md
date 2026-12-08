@@ -62,3 +62,17 @@ Load the relevant skill under `.agents/skills/` when working on these areas:
 - `testing-laravel-go-apps` — Writing feature tests, database/factory/seeder setup, faking subsystems, and testing jobs and scheduled code directly.
 - `inertia-frontend` — Building Inertia v3 + React + TypeScript pages, forms, shared props, and Vite Plus assets.
 - `upgrading-laravel-go` — Upgrading `go.laravel.com` to the latest release and applying applicable changes from the bundled `docs/upgrade.md`.
+
+## Agent skills
+
+### Issue tracker
+
+Issues live in GitHub Issues for husseymarcos/liquida, via the gh CLI. See `docs/agents/issue-tracker.md`.
+
+### Triage labels
+
+Five canonical labels with identity names: needs-triage, needs-info, ready-for-agent, ready-for-human, wontfix. See `docs/agents/triage-labels.md`.
+
+### Domain docs
+
+Single-context: one GLOSSARY.md + docs/adr/ at the repo root. See `docs/agents/domain.md`.
