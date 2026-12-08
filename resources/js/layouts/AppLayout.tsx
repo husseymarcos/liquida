@@ -28,6 +28,7 @@ export default function AppLayout({ workspace, title, actions, children }: AppLa
         { label: 'Reglas de categoría', href: `/workspaces/${workspace.id}/category-rules` },
         { label: 'Plantillas de importación', href: `/workspaces/${workspace.id}/import-templates` },
         { label: 'Importaciones', href: `/workspaces/${workspace.id}/imports` },
+        { label: 'Períodos', href: `/workspaces/${workspace.id}/periods` },
     ];
 
     return (
