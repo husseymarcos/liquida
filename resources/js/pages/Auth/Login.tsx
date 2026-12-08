@@ -1,6 +1,7 @@
 import { useForm } from '@inertiajs/react';
 import type { FormEvent } from 'react';
 
+import liquidaIcon from '../../../images/liquida-icon.webp';
 import { FieldError } from '../../components/importsUi';
 import { inputClass, labelClass } from '../../components/ui';
 
@@ -15,10 +16,15 @@ export default function Login() {
     return (
         <div className="flex min-h-screen items-center justify-center bg-[#EAF7FB] p-4">
             <div className="w-full max-w-sm rounded-3xl bg-white p-8 shadow-sm">
-                <div className="text-3xl font-extrabold tracking-tight text-[#0B3B4D]">
-                    liquida<span className="text-[#14A3D4]">.</span>
+                <div className="flex items-center gap-3">
+                    <img src={liquidaIcon} alt="" aria-hidden="true" className="h-11 w-11 shrink-0 drop-shadow-sm" />
+                    <div>
+                        <div className="text-3xl font-extrabold leading-none tracking-tight text-[#0B3B4D]">
+                            liquida<span className="text-[#14A3D4]">.</span>
+                        </div>
+                        <p className="mt-1 text-sm text-gray-500">Cada centavo, comprobado.</p>
+                    </div>
                 </div>
-                <p className="mt-1 text-sm text-gray-500">Cada centavo, comprobado.</p>
                 <form onSubmit={submit} className="mt-6 space-y-4">
                     <div>
                         <label htmlFor="email" className={labelClass}>

@@ -1,6 +1,7 @@
 import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
+import liquidaIcon from '../../images/liquida-icon.webp';
 import type { WorkspaceProp } from '../types/domain';
 
 interface NavItem {
@@ -37,10 +38,18 @@ export default function AppLayout({ workspace, title, actions, children }: AppLa
             <div className="flex min-h-screen flex-col bg-gray-50 md:flex-row">
                 <aside className="flex shrink-0 flex-col gap-6 bg-gradient-to-b from-brand to-brand-mid px-5 py-6 text-[#07384d] md:w-64">
                     <div>
-                        <p className="text-2xl font-extrabold tracking-tight text-ink">
-                            liquida<span className="text-white">.</span>
-                        </p>
-                        <p className="mt-1 truncate text-sm font-medium" title={workspace.name}>
+                        <div className="flex items-center gap-2.5">
+                            <img
+                                src={liquidaIcon}
+                                alt=""
+                                aria-hidden="true"
+                                className="h-9 w-9 shrink-0 drop-shadow-sm"
+                            />
+                            <p className="text-2xl font-extrabold tracking-tight text-ink">
+                                liquida<span className="text-white">.</span>
+                            </p>
+                        </div>
+                        <p className="mt-1.5 truncate text-sm font-medium" title={workspace.name}>
                             {workspace.name}
                         </p>
                     </div>
@@ -63,10 +72,8 @@ export default function AppLayout({ workspace, title, actions, children }: AppLa
                     </nav>
 
                     <div className="mt-auto hidden rounded-2xl bg-white/25 p-4 md:block">
-                        <p className="text-3xl" aria-hidden="true">
-                            🐬
-                        </p>
-                        <p className="mt-2 text-sm font-semibold">Cada centavo, comprobado.</p>
+                        <img src={liquidaIcon} alt="" aria-hidden="true" className="h-14 w-14 drop-shadow-sm" />
+                        <p className="mt-2.5 text-sm font-semibold">Cada centavo, comprobado.</p>
                     </div>
 
                     {auth ? (

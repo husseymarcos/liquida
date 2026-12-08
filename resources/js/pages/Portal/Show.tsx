@@ -1,5 +1,7 @@
 import { Head } from '@inertiajs/react';
 
+import dolphinWave from '../../../images/dolphin-wave.webp';
+import liquidaIcon from '../../../images/liquida-icon.webp';
 import { EmptyState, StatusPill, secondaryButtonClass } from '../../components/ui';
 import type { IvaMode } from '../../types/domain';
 import { formatCents } from '../../types/imports';
@@ -119,22 +121,36 @@ export default function Show({
             <div className="min-h-screen bg-gray-50">
                 <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
                     <header className="flex items-center justify-between gap-3">
-                        <p className="text-2xl font-extrabold tracking-tight text-ink">
-                            liquida<span className="text-brand-deep">.</span>
-                        </p>
+                        <div className="flex items-center gap-2.5">
+                            <img
+                                src={liquidaIcon}
+                                alt=""
+                                aria-hidden="true"
+                                className="h-8 w-8 shrink-0 drop-shadow-sm"
+                            />
+                            <p className="text-2xl font-extrabold tracking-tight text-ink">
+                                liquida<span className="text-brand-deep">.</span>
+                            </p>
+                        </div>
                         <p className="truncate text-sm font-medium text-gray-600" title={workspaceName}>
                             {workspaceName}
                         </p>
                     </header>
 
-                    <div>
-                        <h1 className="text-2xl font-bold tracking-tight text-ink">
-                            ¡Hola, {firstName(repName)}! <span aria-hidden="true">🐬</span>
-                        </h1>
-                        <p className="mt-1 text-sm text-gray-600">
-                            Acá está tu liquidación, verificada al centavo. Cada número sale de tus movimientos: abrilo
-                            en el detalle de auditoría y comprobalo línea por línea.
-                        </p>
+                    <div className="flex items-center gap-4">
+                        <img
+                            src={dolphinWave}
+                            alt=""
+                            aria-hidden="true"
+                            className="h-16 w-16 shrink-0 object-contain"
+                        />
+                        <div>
+                            <h1 className="text-2xl font-bold tracking-tight text-ink">¡Hola, {firstName(repName)}!</h1>
+                            <p className="mt-1 text-sm text-gray-600">
+                                Acá está tu liquidación, verificada al centavo. Cada número sale de tus movimientos:
+                                abrilo en el detalle de auditoría y comprobalo línea por línea.
+                            </p>
+                        </div>
                     </div>
 
                     {latestClosed ? <StatementCard statement={latestClosed} /> : null}
