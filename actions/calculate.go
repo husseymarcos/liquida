@@ -268,6 +268,16 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 			for i, line := range result.engine.Lines {
 				src := result.repTxns[i]
 				txnID := src.ID
+				occurredOn := src.OccurredOn
+				clientName := src.ClientName
+				category := line.Category
+				method := line.PaymentMethod
+				var externalRef *string
+				if src.ExternalRef != nil && strings.TrimSpace(*src.ExternalRef) != "" {
+					ref := strings.TrimSpace(*src.ExternalRef)
+					externalRef = &ref
+				}
+				grossCents := line.GrossCents
 				lineRow := models.StatementLine{
 					WorkspaceID:     period.WorkspaceID,
 					StatementID:     stmt.ID,
@@ -278,6 +288,13 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 					SplitBps:        line.SplitBps,
 					IvaAdjusted:     result.plan.IvaMode == models.IvaExcluded,
 					CommissionCents: line.CommissionCents,
+					OccurredOn:      &occurredOn,
+					ClientName:      &clientName,
+					Category:        &category,
+					PaymentMethod:   &method,
+					ExternalRef:     externalRef,
+					GrossCents:      &grossCents,
+					PromoBps:        line.PromoBps,
 				}
 				if err := model.Create(tx, &lineRow); err != nil {
 					return err

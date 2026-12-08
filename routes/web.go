@@ -16,6 +16,7 @@ import (
 	"app/handlers/plans"
 	"app/handlers/reps"
 	"app/handlers/sessions"
+	"app/handlers/statements"
 	"app/handlers/welcome"
 )
 
@@ -72,6 +73,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Name("periods.adjustments.store")
 	periodWorkspace.Delete("/periods/{period}/adjustments/{adjustment}", adjustments.Destroy).
 		Name("periods.adjustments.destroy")
+	periodWorkspace.Get("/periods/{period}/statements/{statement}/audit.csv", statements.AuditCSV).
+		Name("periods.statements.audit_csv")
+	periodWorkspace.Post("/periods/{period}/statements/{statement}/render-pdf", statements.RenderPDF).
+		Name("periods.statements.render_pdf")
+	periodWorkspace.Get("/periods/{period}/statements/{statement}/statement.pdf", statements.ShowPDF).
+		Name("periods.statements.pdf")
+	periodWorkspace.Get("/periods/{period}/total-company", statements.TotalCompany).
+		Name("periods.total_company")
+	periodWorkspace.Get("/periods/{period}/total-company.pdf", statements.TotalCompanyPDF).
+		Name("periods.total_company_pdf")
 
 	workspace := route.Prefix("/workspaces/{workspace}").Name("workspaces.")
 	workspace.Resource("reps", routing.Resource{

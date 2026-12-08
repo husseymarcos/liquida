@@ -252,6 +252,37 @@ func GroupsFromSummary(stored db.JSON[map[string]any]) []SummaryGroup {
 	return parseSummary(stored).Groups
 }
 
+// SnapshotAdjustment is one manual adjustment frozen into a statement
+// summary at calculation time.
+type SnapshotAdjustment struct {
+	AmountCents  int64  `json:"amount_cents"`
+	Reason       string `json:"reason"`
+	AdjustmentID int64  `json:"adjustment_id"`
+}
+
+// AdjustmentsFromSummary extracts the adjustments frozen into a
+// statement summary at calculation time. These are the amounts the
+// statement totals were built from, so exports read them instead of
+// the live adjustments table.
+func AdjustmentsFromSummary(stored db.JSON[map[string]any]) []SnapshotAdjustment {
+	raw := parseSummary(stored).Adjustments
+	out := make([]SnapshotAdjustment, len(raw))
+	for i, adj := range raw {
+		out[i] = SnapshotAdjustment{
+			AmountCents:  adj.AmountCents,
+			Reason:       adj.Reason,
+			AdjustmentID: adj.AdjustmentID,
+		}
+	}
+	return out
+}
+
+// BaseVolumeFromSummary extracts the rate-base volume frozen into a
+// statement summary (net of IVA under the excluded mode).
+func BaseVolumeFromSummary(stored db.JSON[map[string]any]) int64 {
+	return parseSummary(stored).BaseVolumeCents
+}
+
 func parseSummary(stored db.JSON[map[string]any]) statementSummary {
 	raw, err := json.Marshal(stored.V)
 	if err != nil {

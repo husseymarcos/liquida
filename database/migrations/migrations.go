@@ -18,4 +18,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000012_create_statements_table", Run: createStatementsTable},
 	{Name: "0001_01_01_000013_create_statement_lines_table", Run: createStatementLinesTable},
 	{Name: "0001_01_01_000014_create_adjustments_table", Run: createAdjustmentsTable},
+	{Name: "0001_01_01_000015_add_snapshot_columns_to_statement_lines_table", Run: addSnapshotColumnsToStatementLinesTable},
 }

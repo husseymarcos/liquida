@@ -5,21 +5,29 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/date"
 )
 
 type StatementLine struct {
-	ID              int64     `json:"id"`
-	WorkspaceID     int64     `json:"workspace_id"`
-	StatementID     int64     `json:"statement_id"`
-	TransactionID   *int64    `json:"transaction_id"`
-	Description     string    `json:"description"`
-	BaseCents       int64     `json:"base_cents"`
-	RateBps         int       `json:"rate_bps"`
-	SplitBps        int       `json:"split_bps"`
-	IvaAdjusted     bool      `json:"iva_adjusted" db:",default"`
-	CommissionCents int64     `json:"commission_cents"`
-	CreatedAt       time.Time `json:"created_at"`
-	UpdatedAt       time.Time `json:"updated_at"`
+	ID              int64      `json:"id"`
+	WorkspaceID     int64      `json:"workspace_id"`
+	StatementID     int64      `json:"statement_id"`
+	TransactionID   *int64     `json:"transaction_id"`
+	Description     string     `json:"description"`
+	BaseCents       int64      `json:"base_cents"`
+	RateBps         int        `json:"rate_bps"`
+	SplitBps        int        `json:"split_bps"`
+	IvaAdjusted     bool       `json:"iva_adjusted" db:",default"`
+	CommissionCents int64      `json:"commission_cents"`
+	OccurredOn      *date.Date `json:"occurred_on"`
+	ClientName      *string    `json:"client_name"`
+	Category        *string    `json:"category"`
+	PaymentMethod   *string    `json:"payment_method"`
+	ExternalRef     *string    `json:"external_ref"`
+	GrossCents      *int64     `json:"gross_cents"`
+	PromoBps        int        `json:"promo_bps" db:",default"`
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
 
 	Workspace   *Workspace   `json:"workspace,omitzero" model:"belongs_to"`
 	Statement   *Statement   `json:"statement,omitzero" model:"belongs_to"`

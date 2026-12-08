@@ -117,8 +117,33 @@ export interface StatementProp {
     net_payout_cents: number;
     iva_mode: IvaMode;
     status: string;
+    has_pdf: boolean;
     groups: SummaryGroup[];
     lines: StatementLineProp[];
+}
+
+export interface CompanyRow {
+    statement_id: number;
+    rep_id: number;
+    rep_name: string;
+    rep_code: string;
+    gross_volume_cents: number;
+    commission_cents: number;
+    adjustments_cents: number;
+    net_payout_cents: number;
+    has_pdf: boolean;
+}
+
+export interface CompanySection {
+    iva_mode: IvaMode;
+    label: string;
+    note: string;
+    rows: CompanyRow[];
+    gross_volume_cents: number;
+    commission_cents: number;
+    adjustments_cents: number;
+    net_payout_cents: number;
+    rep_count: number;
 }
 
 export interface AdjustmentProp {
