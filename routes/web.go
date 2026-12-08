@@ -3,18 +3,52 @@ package routes
 import (
 	"net/http"
 
+	"go.laravel.com/auth"
 	"go.laravel.com/config"
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
 	"app/handlers/categoryrules"
+	"app/handlers/imports"
+	"app/handlers/importtemplates"
 	"app/handlers/plans"
 	"app/handlers/reps"
+	"app/handlers/sessions"
 	"app/handlers/welcome"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
+
+	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
+		route.Get("/login", sessions.Create).Name("login")
+		route.Post("/login", sessions.Store)
+	})
+
+	signedIn := route.Middleware(auth.Authenticate{})
+	signedIn.Post("/logout", sessions.Destroy)
+
+	// Preview lives outside the templates resource so its path cannot
+	// be captured by the {import_template} show parameter.
+	signedIn.Post("/workspaces/{workspace}/import-template-previews", importtemplates.Preview).
+		Name("workspaces.import_template_previews.store")
+
+	importWorkspace := signedIn.Prefix("/workspaces/{workspace}").Name("workspaces.")
+	importWorkspace.Resource("import-templates", routing.Resource{
+		Index:   importtemplates.Index,
+		Create:  importtemplates.Create,
+		Store:   importtemplates.Store,
+		Show:    importtemplates.Show,
+		Edit:    importtemplates.Edit,
+		Update:  importtemplates.Update,
+		Destroy: importtemplates.Destroy,
+	})
+	importWorkspace.Post("/import-templates/{import_template}/imports", imports.StoreWithTemplate).
+		Name("import_templates.imports.store")
+	importWorkspace.Resource("imports", routing.Resource{
+		Index: imports.Index,
+		Show:  imports.Show,
+	})
 
 	workspace := route.Prefix("/workspaces/{workspace}").Name("workspaces.")
 	workspace.Resource("reps", routing.Resource{
