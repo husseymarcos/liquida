@@ -106,6 +106,7 @@ type statementProp struct {
 	NetPayoutCents   int64                  `json:"net_payout_cents"`
 	IvaMode          models.IvaMode         `json:"iva_mode"`
 	Status           models.StatementStatus `json:"status"`
+	HasPDF           bool                   `json:"has_pdf"`
 	Groups           []actions.SummaryGroup `json:"groups"`
 	Lines            []lineProp             `json:"lines"`
 }
@@ -380,6 +381,7 @@ func Show(r *web.Request) *web.Response {
 			NetPayoutCents:   stmt.NetPayoutCents,
 			IvaMode:          stmt.IvaMode,
 			Status:           stmt.Status,
+			HasPDF:           stmt.PdfPath != nil && *stmt.PdfPath != "",
 			Groups:           actions.GroupsFromSummary(stmt.SummaryJSON),
 			Lines:            linesByStatement[stmt.ID],
 		}

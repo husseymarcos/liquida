@@ -7,6 +7,7 @@ import {
     Field,
     StatusPill,
     dangerButtonClass,
+    ghostButtonClass,
     inputClass,
     primaryButtonClass,
     secondaryButtonClass,
@@ -156,6 +157,17 @@ export default function Show({
                 </div>
             ) : null}
 
+            {statements.length > 0 ? (
+                <div>
+                    <Link
+                        href={`${baseUrl}/total-company`}
+                        className="text-sm font-semibold text-brand-deep hover:underline"
+                    >
+                        Ver total de la empresa por vendedor →
+                    </Link>
+                </div>
+            ) : null}
+
             <GuardrailsPanel guardrails={guardrails} imports={imports} />
             <ImportsCard
                 workspaceId={workspace.id}
@@ -182,7 +194,12 @@ export default function Show({
                 onSubmit={submitAdjustment}
                 deleteUrl={(id) => `${baseUrl}/adjustments/${id}`}
             />
-            <StatementsCard statements={statements} />
+            <StatementsCard
+                workspaceId={workspace.id}
+                periodId={period.id}
+                statements={statements}
+                canWrite={canWrite}
+            />
         </AppLayout>
     );
 }
@@ -559,7 +576,18 @@ function AdjustmentsCard({
     );
 }
 
-function StatementsCard({ statements }: { statements: StatementProp[] }) {
+function StatementsCard({
+    workspaceId,
+    periodId,
+    statements,
+    canWrite,
+}: {
+    workspaceId: number;
+    periodId: number;
+    statements: StatementProp[];
+    canWrite: boolean;
+}) {
+    const base = `/workspaces/${workspaceId}/periods/${periodId}`;
     return (
         <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
             <h2 className="text-base font-semibold text-ink">Liquidaciones</h2>
@@ -598,6 +626,37 @@ function StatementsCard({ statements }: { statements: StatementProp[] }) {
                                     <dd className="font-mono font-semibold">{formatCents(stmt.net_payout_cents)}</dd>
                                 </div>
                             </dl>
+                            <div className="flex flex-wrap items-center gap-2 px-4 pb-3">
+                                <a href={`${base}/statements/${stmt.id}/audit.csv`} className={secondaryButtonClass}>
+                                    Auditoría CSV
+                                </a>
+                                <a
+                                    href={`${base}/statements/${stmt.id}/statement.pdf`}
+                                    className={secondaryButtonClass}
+                                >
+                                    {stmt.has_pdf ? 'Descargar PDF' : 'Ver PDF'}
+                                </a>
+                                {canWrite ? (
+                                    <button
+                                        type="button"
+                                        className={ghostButtonClass}
+                                        onClick={() =>
+                                            router.post(
+                                                `${base}/statements/${stmt.id}/render-pdf`,
+                                                {},
+                                                {
+                                                    preserveScroll: true,
+                                                },
+                                            )
+                                        }
+                                    >
+                                        Generar PDF
+                                    </button>
+                                ) : null}
+                                <span className="text-xs text-gray-400">
+                                    El CSV y el PDF salen de la liquidación congelada, al centavo.
+                                </span>
+                            </div>
                             {stmt.groups.length > 0 ? (
                                 <div className="overflow-x-auto px-4 pb-2">
                                     <table className="w-full min-w-[560px] text-left text-sm">
