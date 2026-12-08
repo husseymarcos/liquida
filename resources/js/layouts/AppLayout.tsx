@@ -1,4 +1,4 @@
-import { Head, Link, usePage } from '@inertiajs/react';
+import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import type { WorkspaceProp } from '../types/domain';
@@ -19,11 +19,15 @@ export default function AppLayout({ workspace, title, actions, children }: AppLa
     const page = usePage();
     const url = page.url.split('?')[0];
     const toast: unknown = (page.flash as Record<string, unknown> | undefined)?.toast;
+    const auth = (page.props as { auth?: { email: string } | null }).auth ?? null;
+    const logout = useForm({});
 
     const nav: NavItem[] = [
         { label: 'Vendedores', href: `/workspaces/${workspace.id}/reps` },
         { label: 'Planes de comisión', href: `/workspaces/${workspace.id}/plans` },
         { label: 'Reglas de categoría', href: `/workspaces/${workspace.id}/category-rules` },
+        { label: 'Plantillas de importación', href: `/workspaces/${workspace.id}/import-templates` },
+        { label: 'Importaciones', href: `/workspaces/${workspace.id}/imports` },
     ];
 
     return (
@@ -63,6 +67,22 @@ export default function AppLayout({ workspace, title, actions, children }: AppLa
                         </p>
                         <p className="mt-2 text-sm font-semibold">Cada centavo, comprobado.</p>
                     </div>
+
+                    {auth ? (
+                        <div className="text-sm">
+                            <p className="truncate font-medium">{auth.email}</p>
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    logout.post('/logout');
+                                }}
+                            >
+                                <button type="submit" className="mt-1 font-semibold underline-offset-2 hover:underline">
+                                    Cerrar sesión
+                                </button>
+                            </form>
+                        </div>
+                    ) : null}
                 </aside>
 
                 <main className="min-w-0 flex-1 px-4 py-6 sm:px-8">
