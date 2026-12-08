@@ -8,9 +8,11 @@ import (
 	"go.laravel.com/routing"
 	"go.laravel.com/web"
 
+	"app/handlers/adjustments"
 	"app/handlers/categoryrules"
 	"app/handlers/imports"
 	"app/handlers/importtemplates"
+	"app/handlers/periods"
 	"app/handlers/plans"
 	"app/handlers/reps"
 	"app/handlers/sessions"
@@ -49,6 +51,27 @@ func Web(route *routing.Router, cfg *config.Config) {
 		Index: imports.Index,
 		Show:  imports.Show,
 	})
+
+	periodWorkspace := signedIn.Prefix("/workspaces/{workspace}").Name("workspaces.")
+	periodWorkspace.Resource("periods", routing.Resource{
+		Index:   periods.Index,
+		Create:  periods.Create,
+		Store:   periods.Store,
+		Show:    periods.Show,
+		Destroy: periods.Destroy,
+	})
+	periodWorkspace.Post("/periods/{period}/calculate", periods.Calculate).
+		Name("periods.calculate")
+	periodWorkspace.Post("/periods/{period}/close", periods.Close).
+		Name("periods.close")
+	periodWorkspace.Post("/periods/{period}/imports", periods.AttachImport).
+		Name("periods.imports.store")
+	periodWorkspace.Post("/periods/{period}/unclassified-tags", periods.TagUnclassified).
+		Name("periods.unclassified_tags.store")
+	periodWorkspace.Post("/periods/{period}/adjustments", adjustments.Store).
+		Name("periods.adjustments.store")
+	periodWorkspace.Delete("/periods/{period}/adjustments/{adjustment}", adjustments.Destroy).
+		Name("periods.adjustments.destroy")
 
 	workspace := route.Prefix("/workspaces/{workspace}").Name("workspaces.")
 	workspace.Resource("reps", routing.Resource{
