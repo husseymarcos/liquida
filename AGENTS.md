@@ -6,6 +6,7 @@
 
 - `docs/PRODUCT_SPEC.md` — Product vision, target SMBs, core MVP capabilities, explicit non-goals, and phased roadmap.
 - `docs/ARCHITECTURE.md` — Data model, package layout, money/reconciliation invariants, and PR verification checklist.
+- `docs/BRAND.md` — Locked visual identity v0: Spanish-first, precision-with-dolphin-joy personality, `#5BDCF0` palette, front-facing dolphin logo direction (placeholder artwork), Inter/tabular money type. Read before any UI or PDF work.
 - GitHub Issues (`#1`–`#7`) — Ordered, self-contained implementation slices for Phase 1 & Phase 2.
 
 ### Domain Invariants
