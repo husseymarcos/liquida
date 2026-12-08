@@ -1,5 +1,6 @@
 import { Link } from '@inertiajs/react';
 
+import dolphinWave from '../../../images/dolphin-wave.webp';
 import { ImportStatusPill } from '../../components/importsUi';
 import AppLayout from '../../layouts/AppLayout';
 import { sourceKindLabel } from '../../types/imports';
@@ -17,9 +18,7 @@ export default function Index({ workspace, imports }: Props) {
 
             {imports.length === 0 ? (
                 <div className="mt-8 rounded-3xl bg-white p-10 text-center shadow-sm">
-                    <div className="text-4xl" aria-hidden>
-                        🐬
-                    </div>
+                    <img src={dolphinWave} alt="" aria-hidden="true" className="mx-auto h-24 w-24 object-contain" />
                     <h2 className="mt-3 text-lg font-semibold text-[#0B3B4D]">Todavía no hay importaciones</h2>
                     <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
                         Creá una plantilla desde tus archivos y el próximo mes importás en un clic.
