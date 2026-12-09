@@ -23,9 +23,6 @@ export default function AuthLayout({ title, heading, subheading, footer, childre
                         alt="Un delfín salta entre la espuma del mar"
                         className="absolute inset-0 h-full w-full object-cover [image-rendering:pixelated]"
                     />
-                    <p className="absolute bottom-5 left-5 hidden rounded-full bg-white/85 px-4 py-2 text-sm font-medium text-ink backdrop-blur-sm lg:block">
-                        Cada centavo, comprobado. 🐬
-                    </p>
                 </div>
 
                 <div className="flex flex-col px-6 py-8 sm:px-10">
@@ -37,10 +34,6 @@ export default function AuthLayout({ title, heading, subheading, footer, childre
                         <div className="mt-8">{children}</div>
                         <p className="mt-8 text-center text-sm text-gray-500">{footer}</p>
                     </main>
-
-                    <p className="text-center text-xs text-gray-400">
-                        liquida<span className="text-brand-mid">.</span> · Liquidaciones de comisiones verificadas
-                    </p>
                 </div>
             </div>
         </>
