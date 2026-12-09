@@ -13,8 +13,27 @@ permissions:
     contents: read
 
 jobs:
-    go:
-        name: Go (vet, fmt, test)
+    go-lint:
+        name: Go lint (fmt, vet)
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  # Restores both the module cache and the build cache
+                  # (keyed on go.sum), so vet skips recompiling SQLite.
+                  cache-dependency-path: go.sum
+            - name: gofmt
+              run: |
+                  unformatted=$(gofmt -l .)
+                  if [ -n "$unformatted" ]; then
+                    echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+                  fi
+            - run: go vet ./...
+
+    go-test:
+        name: Go test
         runs-on: ubuntu-latest
         env:
             # Same engine as production (ADR 0001); tests get in-memory databases.
@@ -24,14 +43,9 @@ jobs:
             - uses: actions/setup-go@v5
               with:
                   go-version-file: go.mod
-            - name: gofmt
-              run: |
-                  unformatted=$(gofmt -l .)
-                  if [ -n "$unformatted" ]; then
-                    echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
-                  fi
-            - run: go vet ./...
-            - run: go test ./...
+                  cache-dependency-path: go.sum
+            # vet already runs in go-lint; skip go test's built-in vet pass.
+            - run: go test -vet=off ./...
 
     frontend:
         name: Frontend (types, lint, build)
