@@ -1,5 +1,8 @@
 import type { ReactNode } from 'react';
 
+import { Badge } from './system';
+import type { Tone } from './system';
+
 /** Inline field error text, matching the shared ui kit's Field errors. */
 export function FieldError({ children }: { children?: ReactNode }) {
     if (!children) {
@@ -8,25 +11,21 @@ export function FieldError({ children }: { children?: ReactNode }) {
     return <p className="mt-1 text-sm text-red-700">{children}</p>;
 }
 
-/** Import run status pill (pending/processing/completed/failed). */
+const importTones: Record<string, Tone> = {
+    completed: 'ok',
+    failed: 'alert',
+    pending: 'warn',
+    processing: 'accent',
+};
+
+const importLabels: Record<string, string> = {
+    pending: 'En cola',
+    processing: 'Procesando',
+    completed: 'Completada',
+    failed: 'Falló',
+};
+
+/** Import run status (pending/processing/completed/failed). */
 export function ImportStatusPill({ status }: { status: string }) {
-    const styles: Record<string, string> = {
-        completed: 'bg-ok-bg text-ok',
-        failed: 'bg-red-50 text-red-700',
-        pending: 'bg-warn-bg text-warn',
-        processing: 'bg-brand-tint text-ink',
-    };
-    const labels: Record<string, string> = {
-        pending: 'En cola',
-        processing: 'Procesando',
-        completed: 'Completada',
-        failed: 'Falló',
-    };
-    return (
-        <span
-            className={`inline-flex items-center rounded-full px-2.5 py-0.5 text-xs font-semibold ${styles[status] ?? styles.processing}`}
-        >
-            {labels[status] ?? status}
-        </span>
-    );
+    return <Badge tone={importTones[status] ?? 'neutral'}>{importLabels[status] ?? status}</Badge>;
 }

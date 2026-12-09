@@ -3,6 +3,7 @@ import type { ReactNode } from 'react';
 
 import seaImage from '../../images/auth-sea.png';
 import liquidaIcon from '../../images/liquida-icon.webp';
+import { buttonClass } from '../components/system';
 
 interface AuthLayoutProps {
     title: string;
@@ -29,10 +30,10 @@ export default function AuthLayout({ title, heading, subheading, footer, childre
                     <img src={liquidaIcon} alt="liquida." className="mx-auto h-12 w-12 drop-shadow-sm" />
 
                     <main className="mx-auto flex w-full max-w-sm flex-1 flex-col justify-center py-10">
-                        <h1 className="text-center text-4xl font-medium tracking-tight text-ink">{heading}</h1>
-                        <p className="mt-2 text-center text-sm text-gray-500">{subheading}</p>
+                        <h1 className="text-center text-4xl font-medium tracking-[-0.045em] text-fg">{heading}</h1>
+                        <p className="mt-2 text-center text-sm text-muted">{subheading}</p>
                         <div className="mt-8">{children}</div>
-                        <p className="mt-8 text-center text-sm text-gray-500">{footer}</p>
+                        <p className="mt-8 text-center text-sm text-muted">{footer}</p>
                     </main>
                 </div>
             </div>
@@ -40,11 +41,9 @@ export default function AuthLayout({ title, heading, subheading, footer, childre
     );
 }
 
-export const authInputClass =
-    'w-full rounded-xl border border-gray-200 bg-white px-4 py-3 text-sm text-ink outline-none transition placeholder:text-gray-400 focus:border-brand-deep focus:ring-2 focus:ring-brand/40';
+export const authInputClass = 'ds-input min-h-11! rounded-full! px-4!';
 
-export const authButtonClass =
-    'w-full rounded-full bg-ink py-3 text-sm font-semibold text-white transition hover:bg-[#124e64] disabled:cursor-not-allowed disabled:opacity-60';
+export const authButtonClass = `${buttonClass('primary', 'lg')} w-full`;
 
 export function AuthField({
     id,
@@ -59,7 +58,7 @@ export function AuthField({
 }) {
     return (
         <div>
-            <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-gray-600">
+            <label htmlFor={id} className="mb-1.5 block text-xs font-medium text-muted">
                 {label}
             </label>
             {children}

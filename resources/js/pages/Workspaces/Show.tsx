@@ -17,6 +17,7 @@ import {
     Users,
     Wave,
 } from '../../components/icons';
+import { buttonClass } from '../../components/system';
 import { EmptyState, primaryButtonClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type {
@@ -36,9 +37,9 @@ interface Props {
     dashboard: Dashboard;
 }
 
-const CATEGORY_COLORS = ['#0b7db8', '#5bdcf0', '#a8dcf2', '#cbd5db'];
+const CATEGORY_COLORS = ['#18181b', '#5bdcf0', '#a1a1aa', '#e4e4e7'];
 
-const cardClass = 'min-w-0 rounded-[28px] bg-white p-5 sm:p-6';
+const cardClass = 'ds-card min-w-0 p-5 sm:p-6';
 
 /** "diciembre de 2026" → "diciembre". */
 function monthOf(label: string): string {
@@ -177,7 +178,7 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
     return (
         <section className={`${cardClass} flex flex-col gap-8 ${className}`} aria-label="Total a liquidar">
             <div className="flex flex-wrap items-start justify-between gap-4">
-                <nav aria-label="Período" className="flex gap-1 rounded-full bg-panel p-1">
+                <nav aria-label="Período" className="ds-seg ds-nav">
                     {dashboard.periods.map((chip) => {
                         const active = chip.id === period.id;
                         return (
@@ -185,13 +186,9 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
                                 key={chip.id}
                                 href={`${base}?period=${chip.id}`}
                                 preserveScroll
-                                aria-current={active ? 'true' : undefined}
+                                aria-current={active ? 'page' : undefined}
                                 title={chip.label}
-                                className={`flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-sm transition ${
-                                    active
-                                        ? 'bg-white font-semibold text-ink shadow-sm'
-                                        : 'font-medium text-gray-500 hover:text-ink'
-                                }`}
+                                className="ds-seg__item"
                             >
                                 <span
                                     aria-hidden="true"
@@ -225,7 +222,7 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
                         aria-pressed={hidden}
                         aria-label={hidden ? 'Mostrar montos' : 'Ocultar montos'}
                         title={hidden ? 'Mostrar montos' : 'Ocultar montos'}
-                        className="grid h-9 w-9 place-items-center rounded-full bg-panel text-gray-600 transition hover:text-ink"
+                        className="ds-icon-btn ds-icon-btn--sm ds-gloss-light"
                     >
                         {hidden ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
                     </button>
@@ -239,17 +236,11 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
 
             <div className="mt-auto flex items-end justify-between gap-4">
                 <div className="flex flex-wrap items-center gap-2">
-                    <Link
-                        href={periodUrl}
-                        className="inline-flex items-center gap-2 rounded-full bg-ink px-5 py-2.5 text-sm font-semibold text-white transition hover:bg-[#124e64]"
-                    >
+                    <Link href={periodUrl} className={buttonClass('primary')}>
                         <Receipt className="h-4 w-4" />
                         Ver liquidaciones
                     </Link>
-                    <Link
-                        href={`${periodUrl}/total-company`}
-                        className="inline-flex items-center gap-2 rounded-full border border-ink/80 px-5 py-2.5 text-sm font-semibold text-ink transition hover:bg-brand-tint"
-                    >
+                    <Link href={`${periodUrl}/total-company`} className={buttonClass('secondary')}>
                         Total compañía
                     </Link>
                 </div>
@@ -257,7 +248,7 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
                     href={`${base}/periods`}
                     aria-label="Todos los períodos"
                     title="Todos los períodos"
-                    className="grid h-16 w-16 shrink-0 place-items-center rounded-full bg-brand text-ink transition hover:scale-105 hover:bg-[#4fd3e8] motion-reduce:hover:scale-100 sm:h-[72px] sm:w-[72px]"
+                    className="ds-icon-btn ds-gloss-accent h-16! w-16! shrink-0 sm:h-[72px]! sm:w-[72px]!"
                 >
                     <ArrowUpRight className="h-7 w-7" />
                 </Link>
@@ -304,7 +295,7 @@ function CommissionCard({
                     href={periodUrl}
                     aria-label="Ver período"
                     title="Ver período"
-                    className="grid h-10 w-10 place-items-center rounded-full bg-white/45 transition hover:bg-white/70"
+                    className="ds-icon-btn ds-gloss-light"
                 >
                     <More className="h-5 w-5" />
                 </Link>
@@ -616,10 +607,7 @@ function CheckItem({
                     <p className="text-sm font-medium text-ink">Cuadra al centavo</p>
                     <p className="text-xs text-ok">Sin alertas: listo para cerrar</p>
                 </div>
-                <Link
-                    href={periodUrl}
-                    className="rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#124e64]"
-                >
+                <Link href={periodUrl} className={buttonClass('primary', 'sm')}>
                     Cerrar
                 </Link>
             </div>
@@ -643,10 +631,7 @@ function CheckItem({
                 <p className="truncate text-sm font-medium text-ink">{title}</p>
                 <p className="text-xs text-warn">Revisalo antes de cerrar</p>
             </div>
-            <Link
-                href={periodUrl}
-                className="rounded-full bg-ink px-3.5 py-1.5 text-xs font-semibold text-white hover:bg-[#124e64]"
-            >
+            <Link href={periodUrl} className={buttonClass('primary', 'sm')}>
                 Revisar
             </Link>
         </div>
@@ -677,7 +662,7 @@ function ActivityCard({
                     href={`${base}/imports`}
                     aria-label="Ver importaciones"
                     title="Ver importaciones"
-                    className="grid h-11 w-11 place-items-center rounded-full border border-gray-200 text-ink transition hover:bg-brand-tint"
+                    className="ds-icon-btn ds-gloss-light"
                 >
                     <More className="h-5 w-5" />
                 </Link>

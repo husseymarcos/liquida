@@ -20,10 +20,7 @@ export default function Show({ workspace, import: imp, templateName, transaction
             title={imp.original_filename}
             actions={<ImportStatusPill status={imp.status} />}
         >
-            <Link
-                href={`/workspaces/${workspace.id}/imports`}
-                className="text-sm font-medium text-[#0B7DB8] hover:underline"
-            >
+            <Link href={`/workspaces/${workspace.id}/imports`} className="text-sm font-medium text-fg hover:underline">
                 ← Importaciones
             </Link>
             <p className="text-sm text-gray-500">
@@ -32,33 +29,33 @@ export default function Show({ workspace, import: imp, templateName, transaction
             </p>
 
             {imp.error_message ? (
-                <div className="mt-4 rounded-2xl bg-[#FDECEA] px-4 py-3 text-sm text-[#B3261E]">
+                <div className="mt-4 rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-700">
                     <strong>La importación falló.</strong> {imp.error_message} Corregí el archivo y volvé a importarlo
                     con la misma plantilla.
                 </div>
             ) : null}
 
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
-                <div className="rounded-3xl bg-white p-5 shadow-sm">
+                <div className="ds-card p-5">
                     <p className="text-xs uppercase tracking-wide text-gray-400">Filas</p>
-                    <p className="mt-1 text-2xl font-bold tabular-nums text-[#0B3B4D]">{imp.row_count}</p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-fg">{imp.row_count}</p>
                     <p className="text-sm text-gray-500">transacciones creadas</p>
                 </div>
-                <div className="rounded-3xl bg-white p-5 shadow-sm">
+                <div className="ds-card p-5">
                     <p className="text-xs uppercase tracking-wide text-gray-400">Desde</p>
-                    <p className="mt-1 text-2xl font-bold tabular-nums text-[#0B3B4D]">{imp.min_date ?? '—'}</p>
+                    <p className="mt-1 text-2xl font-bold tabular-nums text-fg">{imp.min_date ?? '—'}</p>
                     <p className="text-sm text-gray-500">primera fecha del archivo</p>
                 </div>
-                <div className="rounded-3xl bg-[#0B7DB8] p-5 text-white shadow-sm">
+                <div className="ds-panel-dark p-5">
                     <p className="text-xs uppercase tracking-wide text-white/70">Hasta</p>
                     <p className="mt-1 text-2xl font-bold tabular-nums">{imp.max_date ?? '—'}</p>
                     <p className="text-sm text-white/80">última fecha del archivo</p>
                 </div>
             </div>
 
-            <section className="mt-6 overflow-x-auto rounded-3xl bg-white shadow-sm">
+            <section className="mt-6 overflow-x-auto ds-card">
                 <div className="flex items-center justify-between px-5 pt-4">
-                    <h2 className="font-semibold text-[#0B3B4D]">Transacciones importadas</h2>
+                    <h2 className="font-semibold text-fg">Transacciones importadas</h2>
                     {totalImported > transactions.length ? (
                         <span className="text-sm text-gray-500">
                             Mostrando {transactions.length} de {totalImported}
@@ -89,11 +86,11 @@ export default function Show({ workspace, import: imp, templateName, transaction
                                     <td className="px-5 py-3 whitespace-nowrap tabular-nums text-gray-600">
                                         {txn.occurred_on}
                                     </td>
-                                    <td className="px-5 py-3 font-medium text-[#0B3B4D]">{txn.client_name}</td>
+                                    <td className="px-5 py-3 font-medium text-fg">{txn.client_name}</td>
                                     <td className="px-5 py-3 text-gray-600">{txn.raw_category ?? '—'}</td>
                                     <td className="px-5 py-3 text-gray-600">{txn.payment_method ?? '—'}</td>
                                     <td className="px-5 py-3 text-gray-500">{txn.external_ref ?? '—'}</td>
-                                    <td className="px-5 py-3 text-right font-medium tabular-nums text-[#0B3B4D]">
+                                    <td className="px-5 py-3 text-right font-medium tabular-nums text-fg">
                                         {formatCents(txn.gross_cents)}
                                     </td>
                                 </tr>

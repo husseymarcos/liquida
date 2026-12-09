@@ -3,6 +3,7 @@ import { useState } from 'react';
 import type { FormEvent } from 'react';
 
 import { ImportStatusPill } from '../../components/importsUi';
+import { Select } from '../../components/system';
 import {
     Field,
     StatusPill,
@@ -211,7 +212,7 @@ function GuardrailsPanel({ guardrails, imports }: { guardrails: Guardrails; impo
           ? 'Balanceado al centavo'
           : 'No balancea';
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-ink">Guardrails pre-cierre</h2>
                 <StatusPill tone={!guardrails.has_statements ? 'neutral' : guardrails.balanced ? 'ok' : 'warn'}>
@@ -269,7 +270,7 @@ interface AttachFormProps {
 
 function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: AttachFormProps) {
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <h2 className="text-base font-semibold text-ink">Importaciones del período</h2>
             {imports.length === 0 ? (
                 <p className="mt-2 text-sm text-gray-500">
@@ -316,24 +317,24 @@ function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: Att
             {writable ? (
                 <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
                     <Field label="Plantilla" htmlFor="attach-template" error={attachForm.errors.template_id}>
-                        <select
+                        <Select
                             id="attach-template"
-                            value={attachForm.data.template_id}
-                            onChange={(e) => attachForm.setData('template_id', Number(e.target.value))}
-                            className={inputClass}
-                        >
-                            {templates.map((t) => (
-                                <option key={t.id} value={t.id}>
-                                    {t.name} · {sourceKindLabel(t.source_kind)}
-                                </option>
-                            ))}
-                        </select>
+                            label="Plantilla"
+                            value={String(attachForm.data.template_id)}
+                            onChange={(value) => attachForm.setData('template_id', Number(value))}
+                            options={templates.map((t) => ({
+                                value: String(t.id),
+                                label: `${t.name} · ${sourceKindLabel(t.source_kind)}`,
+                            }))}
+                            className="min-w-56"
+                        />
                     </Field>
                     <Field label="Archivo CSV" htmlFor="attach-file" error={attachForm.errors.file}>
                         <input
                             id="attach-file"
                             type="file"
                             accept=".csv,.tsv,.txt"
+                            className={inputClass}
                             onChange={(e) => attachForm.setData('file', e.target.files?.[0] ?? null)}
                         />
                     </Field>
@@ -365,7 +366,7 @@ function InboxCard({
     writable: boolean;
 }) {
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <h2 className="text-base font-semibold text-ink">Bandeja de sin clasificar</h2>
             {items.length === 0 ? (
                 <p className="mt-2 text-sm text-gray-500">
@@ -413,7 +414,7 @@ function InboxItemForm({
 
     const inputId = `inbox-${item.subject.replace(/[^a-zA-Z0-9]+/g, '-')}`;
     return (
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl bg-brand-tint/50 px-4 py-3">
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl bg-gray-50 px-4 py-3">
             <div className="min-w-44">
                 <p className="text-sm font-semibold text-ink">{item.subject}</p>
                 <p className="text-xs text-gray-600">
@@ -429,16 +430,18 @@ function InboxItemForm({
             {writable ? (
                 <>
                     <Field label="Coincidencia" htmlFor={`${inputId}-match`}>
-                        <select
+                        <Select
                             id={`${inputId}-match`}
+                            label="Coincidencia"
                             value={form.data.match_type}
-                            onChange={(e) => form.setData('match_type', e.target.value)}
-                            className={inputClass}
-                        >
-                            <option value="exact">Exacta</option>
-                            <option value="contains">Contiene</option>
-                            <option value="regex">Regex</option>
-                        </select>
+                            onChange={(value) => form.setData('match_type', value)}
+                            options={[
+                                { value: 'exact', label: 'Exacta' },
+                                { value: 'contains', label: 'Contiene' },
+                                { value: 'regex', label: 'Regex' },
+                            ]}
+                            className="min-w-36"
+                        />
                     </Field>
                     <Field label="Categoría" htmlFor={`${inputId}-category`} error={form.errors.category_name}>
                         <input
@@ -483,7 +486,7 @@ function AdjustmentsCard({
     deleteUrl,
 }: AdjustmentsCardProps) {
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <h2 className="text-base font-semibold text-ink">Ajustes manuales</h2>
             <p className="mt-1 text-sm text-gray-500">
                 Montos firmados por vendedor (un anticipo es negativo). El motivo es obligatorio.
@@ -522,18 +525,14 @@ function AdjustmentsCard({
             {writable ? (
                 <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
                     <Field label="Vendedor" htmlFor="adj-rep" error={form.errors.rep_id}>
-                        <select
+                        <Select
                             id="adj-rep"
-                            value={form.data.rep_id}
-                            onChange={(e) => form.setData('rep_id', Number(e.target.value))}
-                            className={inputClass}
-                        >
-                            {reps.map((rep) => (
-                                <option key={rep.id} value={rep.id}>
-                                    {rep.name} ({rep.code})
-                                </option>
-                            ))}
-                        </select>
+                            label="Vendedor"
+                            value={String(form.data.rep_id)}
+                            onChange={(value) => form.setData('rep_id', Number(value))}
+                            options={reps.map((rep) => ({ value: String(rep.id), label: `${rep.name} (${rep.code})` }))}
+                            className="min-w-56"
+                        />
                     </Field>
                     <Field
                         label="Monto ($)"
@@ -589,7 +588,7 @@ function StatementsCard({
 }) {
     const base = `/workspaces/${workspaceId}/periods/${periodId}`;
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <h2 className="text-base font-semibold text-ink">Liquidaciones</h2>
             {statements.length === 0 ? (
                 <p className="mt-2 text-sm text-gray-500">
@@ -599,7 +598,7 @@ function StatementsCard({
                 <div className="mt-4 flex flex-col gap-6">
                     {statements.map((stmt) => (
                         <article key={stmt.id} className="rounded-xl border border-gray-100">
-                            <header className="flex flex-wrap items-center justify-between gap-2 bg-brand-tint/50 px-4 py-3">
+                            <header className="flex flex-wrap items-center justify-between gap-2 bg-gray-50 px-4 py-3">
                                 <p className="font-semibold text-ink">
                                     {stmt.rep_name}{' '}
                                     <span className="font-mono text-sm text-gray-500">({stmt.rep_code})</span>

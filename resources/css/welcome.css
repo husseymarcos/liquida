@@ -1,0 +1,32 @@
+/* Landing entrances: each piece rises once, staggered by --d. */
+.lp-rise {
+    animation: lp-rise 0.6s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--d, 0ms);
+}
+.lp-float {
+    animation: lp-float 0.7s cubic-bezier(0.22, 1, 0.36, 1) both;
+    animation-delay: var(--d, 0ms);
+}
+.lp-row:hover {
+    background: rgb(9 9 11 / 0.025);
+}
+
+@keyframes lp-rise {
+    from {
+        opacity: 0;
+        transform: translateY(14px);
+    }
+}
+@keyframes lp-float {
+    from {
+        opacity: 0;
+        transform: translateY(24px) scale(0.97);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .lp-rise,
+    .lp-float {
+        animation: none;
+    }
+}

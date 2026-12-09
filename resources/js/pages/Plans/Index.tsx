@@ -53,10 +53,10 @@ export default function Index({ workspace, plans, canWrite }: Props) {
                     )}
                 </EmptyState>
             ) : (
-                <div className="overflow-x-auto rounded-2xl border border-gray-200 bg-white shadow-sm">
+                <div className="overflow-x-auto ds-card">
                     <table className="w-full min-w-[760px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-200 bg-brand-tint/60 text-xs tracking-wide text-gray-600 uppercase">
+                            <tr className="border-b border-gray-200 bg-gray-50 text-xs tracking-wide text-gray-600 uppercase">
                                 <th className="px-4 py-3 font-semibold">Vigente desde</th>
                                 <th className="px-4 py-3 font-semibold">Nombre</th>
                                 <th className="px-4 py-3 font-semibold">Vendedor</th>

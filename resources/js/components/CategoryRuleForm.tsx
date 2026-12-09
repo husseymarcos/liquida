@@ -1,6 +1,7 @@
 import type { InertiaFormProps } from '@inertiajs/react';
 
 import type { CategoryRuleFormData, MatchType } from '../types/domain';
+import { Select } from './system';
 import { Field, inputClass } from './ui';
 
 const MATCH_OPTIONS: { value: MatchType; label: string; hint: string }[] = [
@@ -16,19 +17,14 @@ export default function CategoryRuleForm({ form }: { form: InertiaFormProps<Cate
     return (
         <div className="grid gap-5 sm:grid-cols-2">
             <Field label="Tipo de coincidencia" htmlFor="match_type" error={errors.match_type} hint={selected?.hint}>
-                <select
+                <Select
                     id="match_type"
-                    name="match_type"
+                    label="Tipo de coincidencia"
                     value={data.match_type}
-                    onChange={(event) => setData('match_type', event.target.value as MatchType)}
-                    className={inputClass}
-                >
-                    {MATCH_OPTIONS.map((option) => (
-                        <option key={option.value} value={option.value}>
-                            {option.label}
-                        </option>
-                    ))}
-                </select>
+                    onChange={(value) => setData('match_type', value)}
+                    options={MATCH_OPTIONS}
+                    className="w-full"
+                />
             </Field>
 
             <Field
