@@ -16,6 +16,7 @@ import (
 	"app/handlers/periods"
 	"app/handlers/plans"
 	"app/handlers/portal"
+	"app/handlers/registrations"
 	"app/handlers/reps"
 	"app/handlers/sessions"
 	"app/handlers/statements"
@@ -38,6 +39,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Middleware(auth.RedirectIfAuthenticated{}).Group(func(route *routing.Router) {
 		route.Get("/login", sessions.Create).Name("login")
 		route.Post("/login", sessions.Store)
+		route.Get("/register", registrations.Create).Name("register")
+		route.Post("/register", registrations.Store)
 	})
 
 	signedIn := route.Middleware(auth.Authenticate{})
