@@ -17,21 +17,21 @@ export default function Index({ workspace, imports }: Props) {
             <p className="text-sm text-gray-500">Cada archivo procesado, sus filas y el rango de fechas que cubre.</p>
 
             {imports.length === 0 ? (
-                <div className="mt-8 rounded-3xl bg-white p-10 text-center shadow-sm">
+                <div className="mt-8 ds-card p-10 text-center">
                     <img src={dolphinWave} alt="" aria-hidden="true" className="mx-auto h-24 w-24 object-contain" />
-                    <h2 className="mt-3 text-lg font-semibold text-[#0B3B4D]">Todavía no hay importaciones</h2>
+                    <h2 className="mt-3 text-lg font-semibold text-fg">Todavía no hay importaciones</h2>
                     <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
                         Creá una plantilla desde tus archivos y el próximo mes importás en un clic.
                     </p>
                     <Link
                         href={`/workspaces/${workspace.id}/import-templates/create`}
-                        className="mt-4 inline-block rounded-full bg-[#0B7DB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0E8FC9]"
+                        className="mt-4 ds-btn ds-gloss-dark"
                     >
                         Crear plantilla
                     </Link>
                 </div>
             ) : (
-                <div className="mt-6 overflow-x-auto rounded-3xl bg-white shadow-sm">
+                <div className="mt-6 overflow-x-auto ds-card">
                     <table className="w-full text-left text-sm">
                         <thead>
                             <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
@@ -48,12 +48,12 @@ export default function Index({ workspace, imports }: Props) {
                                     <td className="px-5 py-3">
                                         <Link
                                             href={`/workspaces/${workspace.id}/imports/${imp.id}`}
-                                            className="font-medium text-[#0B7DB8] hover:underline"
+                                            className="font-medium text-fg hover:underline"
                                         >
                                             {imp.original_filename}
                                         </Link>
                                         {imp.error_message ? (
-                                            <p className="mt-0.5 max-w-md truncate text-xs text-[#B3261E]">
+                                            <p className="mt-0.5 max-w-md truncate text-xs text-red-700">
                                                 {imp.error_message}
                                             </p>
                                         ) : null}

@@ -11,6 +11,7 @@ import (
 
 	"app/handlers/adjustments"
 	"app/handlers/categoryrules"
+	"app/handlers/designsystem"
 	"app/handlers/imports"
 	"app/handlers/importtemplates"
 	"app/handlers/periods"
@@ -26,6 +27,11 @@ import (
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
+
+	// The component catalogue is a development tool, served only locally and in tests.
+	if cfg.App.Env == config.Local || cfg.App.Env == config.Testing {
+		route.Get("/design-system", designsystem.Show).Name("design_system")
+	}
 
 	// Public rep portal: the token in the path is the only
 	// credential, so these routes deliberately sit outside admin

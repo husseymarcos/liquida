@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 
 import FilterRulesEditor from '../../components/FilterRulesEditor';
 import { FieldError } from '../../components/importsUi';
+import { Select } from '../../components/system';
 import { inputClass, labelClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { LOGICAL_FIELDS, currentYearMonth } from '../../types/imports';
@@ -124,27 +125,29 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
         <AppLayout workspace={workspace} title="Nueva plantilla">
             <Link
                 href={`/workspaces/${workspace.id}/import-templates`}
-                className="text-sm font-medium text-[#0B7DB8] hover:underline"
+                className="text-sm font-medium text-fg hover:underline"
             >
                 ← Plantillas
             </Link>
 
-            <section className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
-                <h2 className="font-semibold text-[#0B3B4D]">1. Subí el archivo</h2>
+            <section className="mt-6 ds-card p-6">
+                <h2 className="font-semibold text-fg">1. Subí el archivo</h2>
                 <form onSubmit={submitPreview} className="mt-3 flex flex-wrap items-end gap-3">
                     <div>
                         <label htmlFor="kind" className={labelClass}>
                             Tipo de archivo
                         </label>
-                        <select
+                        <Select
                             id="kind"
-                            className={inputClass}
+                            label="Tipo de archivo"
                             value={previewForm.data.source_kind}
-                            onChange={(e) => previewForm.setData('source_kind', e.target.value)}
-                        >
-                            <option value="primary_sales">Ventas principales</option>
-                            <option value="secondary_transfers">Transferencias / cobranzas</option>
-                        </select>
+                            onChange={(value) => previewForm.setData('source_kind', value)}
+                            options={[
+                                { value: 'primary_sales', label: 'Ventas principales' },
+                                { value: 'secondary_transfers', label: 'Transferencias / cobranzas' },
+                            ]}
+                            className="w-full"
+                        />
                     </div>
                     <div>
                         <label htmlFor="file" className={labelClass}>
@@ -154,16 +157,12 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                             id="file"
                             type="file"
                             accept=".csv,.tsv,.txt"
-                            className="block text-sm text-[#0B3B4D]"
+                            className="ds-input"
                             onChange={(e) => previewForm.setData('file', e.target.files?.[0] ?? null)}
                         />
                         <FieldError>{previewForm.errors.file}</FieldError>
                     </div>
-                    <button
-                        type="submit"
-                        disabled={previewForm.processing}
-                        className="rounded-full bg-[#0B7DB8] px-4 py-2 text-sm font-semibold text-white hover:bg-[#0E8FC9] disabled:opacity-60"
-                    >
+                    <button type="submit" disabled={previewForm.processing} className="ds-btn ds-gloss-dark">
                         Ver vista previa
                     </button>
                 </form>
@@ -174,8 +173,8 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
 
             {preview ? (
                 <>
-                    <section className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
-                        <h2 className="font-semibold text-[#0B3B4D]">
+                    <section className="mt-6 ds-card p-6">
+                        <h2 className="font-semibold text-fg">
                             2. Mapeá las columnas{' '}
                             <span className="font-normal text-gray-500">({preview.file_name})</span>
                         </h2>
@@ -211,33 +210,27 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                                         {field.label}
                                         {field.required ? ' *' : ''}
                                     </label>
-                                    <select
+                                    <Select
                                         id={`map-${field.key}`}
-                                        className={inputClass}
+                                        label={field.label}
                                         value={mapping[field.key] ?? ''}
-                                        onChange={(e) =>
-                                            setMapping((m) => ({
-                                                ...m,
-                                                [field.key]: e.target.value,
-                                            }))
-                                        }
-                                    >
-                                        <option value="">
-                                            {field.required ? '— Elegí una columna —' : '— Sin mapear —'}
-                                        </option>
-                                        {preview.headers.map((header) => (
-                                            <option key={header} value={header}>
-                                                {header}
-                                            </option>
-                                        ))}
-                                    </select>
+                                        onChange={(value) => setMapping((m) => ({ ...m, [field.key]: value }))}
+                                        options={[
+                                            {
+                                                value: '',
+                                                label: field.required ? '— Elegí una columna —' : '— Sin mapear —',
+                                            },
+                                            ...preview.headers.map((header) => ({ value: header, label: header })),
+                                        ]}
+                                        className="w-full"
+                                    />
                                 </div>
                             ))}
                         </div>
                         <FieldError>{form.errors.column_map_json}</FieldError>
 
                         <div className="mt-6">
-                            <h3 className="font-semibold text-[#0B3B4D]">3. Filas a excluir al importar</h3>
+                            <h3 className="font-semibold text-fg">3. Filas a excluir al importar</h3>
                             <div className="mt-3">
                                 <FilterRulesEditor rules={rules} onChange={setRules} />
                             </div>
@@ -245,8 +238,8 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                         </div>
                     </section>
 
-                    <form onSubmit={submitTemplate} className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
-                        <h2 className="font-semibold text-[#0B3B4D]">4. Guardar la plantilla</h2>
+                    <form onSubmit={submitTemplate} className="mt-6 ds-card p-6">
+                        <h2 className="font-semibold text-fg">4. Guardar la plantilla</h2>
                         <div className="mt-3 grid gap-3 sm:grid-cols-2">
                             <div>
                                 <label htmlFor="tpl-name" className={labelClass}>
@@ -265,20 +258,22 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                                 <label htmlFor="tpl-kind" className={labelClass}>
                                     Tipo
                                 </label>
-                                <select
+                                <Select
                                     id="tpl-kind"
-                                    className={inputClass}
+                                    label="Tipo"
                                     value={kind}
-                                    onChange={(e) => setKind(e.target.value)}
-                                >
-                                    <option value="primary_sales">Ventas principales</option>
-                                    <option value="secondary_transfers">Transferencias / cobranzas</option>
-                                </select>
+                                    onChange={setKind}
+                                    options={[
+                                        { value: 'primary_sales', label: 'Ventas principales' },
+                                        { value: 'secondary_transfers', label: 'Transferencias / cobranzas' },
+                                    ]}
+                                    className="w-full"
+                                />
                                 <FieldError>{form.errors.source_kind}</FieldError>
                             </div>
                         </div>
 
-                        <label className="mt-4 flex items-center gap-2 text-sm text-[#0B3B4D]">
+                        <label className="mt-4 flex items-center gap-2 text-sm text-fg">
                             <input type="checkbox" checked={runNow} onChange={(e) => setRunNow(e.target.checked)} />
                             Importar este archivo ahora con la plantilla
                         </label>
@@ -298,11 +293,7 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                             </div>
                         ) : null}
 
-                        <button
-                            type="submit"
-                            disabled={form.processing}
-                            className="mt-5 rounded-full bg-[#0B7DB8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0E8FC9] disabled:opacity-60"
-                        >
+                        <button type="submit" disabled={form.processing} className="mt-5 ds-btn ds-gloss-dark">
                             {runNow ? 'Crear plantilla e importar' : 'Guardar plantilla'}
                         </button>
                     </form>

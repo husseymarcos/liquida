@@ -1,6 +1,7 @@
 import type { InertiaFormProps } from '@inertiajs/react';
 
 import type { IvaMode, PlanFormData, PromoInput, RateRuleInput, RepOption } from '../types/domain';
+import { Select } from './system';
 import { Field, ghostButtonClass, inputClass, secondaryButtonClass } from './ui';
 
 function pctValue(bps: number): string {
@@ -86,22 +87,17 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
                     error={errors.rep_id}
                     hint="Sin vendedor, el plan aplica a todo el espacio."
                 >
-                    <select
+                    <Select
                         id="rep_id"
-                        name="rep_id"
-                        value={data.rep_id ?? ''}
-                        onChange={(event) =>
-                            setData('rep_id', event.target.value === '' ? null : Number(event.target.value))
-                        }
-                        className={inputClass}
-                    >
-                        <option value="">Predeterminado del espacio</option>
-                        {reps.map((rep) => (
-                            <option key={rep.id} value={rep.id}>
-                                {rep.name} ({rep.code})
-                            </option>
-                        ))}
-                    </select>
+                        label="Vendedor"
+                        value={data.rep_id === null ? '' : String(data.rep_id)}
+                        onChange={(value) => setData('rep_id', value === '' ? null : Number(value))}
+                        options={[
+                            { value: '', label: 'Predeterminado del espacio' },
+                            ...reps.map((rep) => ({ value: String(rep.id), label: `${rep.name} (${rep.code})` })),
+                        ]}
+                        className="w-full"
+                    />
                 </Field>
 
                 <Field
@@ -122,19 +118,14 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
                 </Field>
 
                 <Field label="Modo IVA" htmlFor="iva_mode" error={errors.iva_mode}>
-                    <select
+                    <Select
                         id="iva_mode"
-                        name="iva_mode"
+                        label="Modo IVA"
                         value={data.iva_mode}
-                        onChange={(event) => setData('iva_mode', event.target.value as IvaMode)}
-                        className={inputClass}
-                    >
-                        {IVA_OPTIONS.map((option) => (
-                            <option key={option.value} value={option.value}>
-                                {option.label}
-                            </option>
-                        ))}
-                    </select>
+                        onChange={(value) => setData('iva_mode', value)}
+                        options={IVA_OPTIONS}
+                        className="w-full"
+                    />
                 </Field>
 
                 <Field

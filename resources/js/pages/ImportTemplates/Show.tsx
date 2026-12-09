@@ -47,13 +47,13 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                 <div className="flex gap-2">
                     <Link
                         href={`/workspaces/${workspace.id}/import-templates/${template.id}/edit`}
-                        className="rounded-full border border-[#14A3D4] px-4 py-2 text-sm font-semibold text-[#0B7DB8] hover:bg-[#E4F6FD]"
+                        className="ds-btn ds-gloss-light"
                     >
                         Editar
                     </Link>
                     <button
                         type="button"
-                        className="rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-[#B3261E] hover:bg-red-50"
+                        className="rounded-full border border-red-200 px-4 py-2 text-sm font-semibold text-red-700 hover:bg-red-50"
                         onClick={() => {
                             if (window.confirm('¿Eliminar esta plantilla?')) {
                                 deleteForm.delete(`/workspaces/${workspace.id}/import-templates/${template.id}`);
@@ -67,13 +67,13 @@ export default function Show({ workspace, template, mapping, filters, imports }:
         >
             <Link
                 href={`/workspaces/${workspace.id}/import-templates`}
-                className="text-sm font-medium text-[#0B7DB8] hover:underline"
+                className="text-sm font-medium text-fg hover:underline"
             >
                 ← Plantillas
             </Link>
             <p className="text-sm text-gray-500">{sourceKindLabel(template.source_kind)}</p>
 
-            <section className="mt-6 rounded-3xl bg-[linear-gradient(135deg,#0B7DB8,#14A3D4)] p-6 text-white shadow-sm">
+            <section className="ds-panel-dark mt-6 p-6">
                 <h2 className="text-lg font-semibold">Importar el próximo mes en un clic</h2>
                 <form onSubmit={submitRun} className="mt-3 flex flex-wrap items-end gap-3">
                     <div>
@@ -84,7 +84,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                             id="run-file"
                             type="file"
                             accept=".csv,.tsv,.txt"
-                            className="block text-sm"
+                            className="ds-input"
                             onChange={(e) => runForm.setData('file', e.target.files?.[0] ?? null)}
                         />
                         <FieldError>{runForm.errors.file}</FieldError>
@@ -95,37 +95,33 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                         </label>
                         <input
                             id="run-month"
-                            className="w-36 rounded-lg border border-white/40 px-3 py-2 text-sm text-[#0B3B4D] focus:outline-none"
+                            className="ds-input w-36!"
                             value={runForm.data.year_month}
                             onChange={(e) => runForm.setData('year_month', e.target.value)}
                             placeholder="2026-10"
                         />
                         <FieldError>{runForm.errors.year_month}</FieldError>
                     </div>
-                    <button
-                        type="submit"
-                        disabled={runForm.processing}
-                        className="rounded-full bg-white px-5 py-2 text-sm font-semibold text-[#0B7DB8] hover:bg-[#E4F6FD] disabled:opacity-60"
-                    >
+                    <button type="submit" disabled={runForm.processing} className="ds-btn ds-gloss-light">
                         Importar con esta plantilla
                     </button>
                 </form>
             </section>
 
             <div className="mt-6 grid gap-6 lg:grid-cols-2">
-                <section className="rounded-3xl bg-white p-6 shadow-sm">
-                    <h2 className="font-semibold text-[#0B3B4D]">Mapeo de columnas</h2>
+                <section className="ds-card p-6">
+                    <h2 className="font-semibold text-fg">Mapeo de columnas</h2>
                     <dl className="mt-3 space-y-2 text-sm">
                         {LOGICAL_FIELDS.filter((f) => mapping[f.key]).map((field) => (
                             <div key={field.key} className="flex justify-between gap-4">
                                 <dt className="text-gray-500">{field.label}</dt>
-                                <dd className="font-medium text-[#0B3B4D]">{mapping[field.key]}</dd>
+                                <dd className="font-medium text-fg">{mapping[field.key]}</dd>
                             </div>
                         ))}
                     </dl>
                 </section>
-                <section className="rounded-3xl bg-white p-6 shadow-sm">
-                    <h2 className="font-semibold text-[#0B3B4D]">Filas excluidas</h2>
+                <section className="ds-card p-6">
+                    <h2 className="font-semibold text-fg">Filas excluidas</h2>
                     {filters.exclude?.length ? (
                         <ul className="mt-3 space-y-2 text-sm text-gray-700">
                             {filters.exclude.map((rule: ExclusionRule, i: number) => (
@@ -141,8 +137,8 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                 </section>
             </div>
 
-            <section className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
-                <h2 className="font-semibold text-[#0B3B4D]">Importaciones con esta plantilla</h2>
+            <section className="mt-6 ds-card p-6">
+                <h2 className="font-semibold text-fg">Importaciones con esta plantilla</h2>
                 {imports.length === 0 ? (
                     <p className="mt-3 text-sm text-gray-500">
                         Todavía no se importó ningún archivo con esta plantilla.
@@ -153,7 +149,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                             <li key={imp.id} className="flex items-center justify-between py-3">
                                 <Link
                                     href={`/workspaces/${workspace.id}/imports/${imp.id}`}
-                                    className="font-medium text-[#0B7DB8] hover:underline"
+                                    className="font-medium text-fg hover:underline"
                                 >
                                     {imp.original_filename}
                                 </Link>

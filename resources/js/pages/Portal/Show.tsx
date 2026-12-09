@@ -189,7 +189,7 @@ function DownloadButtons({ statement }: { statement: PortalStatementProp }) {
 function StatementCard({ statement }: { statement: PortalStatementProp }) {
     const closed = statement.period_status === 'closed';
     return (
-        <section className="overflow-hidden rounded-2xl border border-gray-200 bg-white shadow-sm">
+        <section className="overflow-hidden ds-card">
             <div className="bg-gradient-to-br from-brand-mid to-brand-deep px-6 py-6 text-white">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium text-white/85">
@@ -295,7 +295,7 @@ function StatementCard({ statement }: { statement: PortalStatementProp }) {
 function PacingCard({ pacing }: { pacing: PortalPacingProp }) {
     const previousLabel = pacing.previous_year_month ? monthLabel(pacing.previous_year_month) : null;
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <h2 className="text-base font-semibold text-ink">Ritmo del mes</h2>
                 <StatusPill tone="neutral">
@@ -363,7 +363,7 @@ function PacingCard({ pacing }: { pacing: PortalPacingProp }) {
 
 function HistoryCard({ history }: { history: PortalHistoryProp[] }) {
     return (
-        <section className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm">
+        <section className="ds-card p-6">
             <h2 className="text-base font-semibold text-ink">Liquidaciones anteriores</h2>
             <ul className="mt-3 flex flex-col divide-y divide-gray-100">
                 {history.map((item) => (

@@ -46,10 +46,7 @@ export default function TotalCompany({ workspace, period, sections }: Props) {
                 </EmptyState>
             ) : (
                 sections.map((section) => (
-                    <section
-                        key={section.iva_mode}
-                        className="rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-                    >
+                    <section key={section.iva_mode} className="ds-card p-6">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
                             <h2 className="text-base font-semibold text-ink">{section.label}</h2>
                             <p className="text-xs text-gray-400">{section.rep_count} vendedor(es)</p>
@@ -106,7 +103,7 @@ export default function TotalCompany({ workspace, period, sections }: Props) {
                                     ))}
                                 </tbody>
                                 <tfoot>
-                                    <tr className="bg-brand-tint/60 font-semibold text-ink">
+                                    <tr className="bg-gray-50 font-semibold text-ink">
                                         <td className="py-2 pr-3">Subtotal {section.label}</td>
                                         <td className="py-2 pr-3 text-right font-mono">
                                             {formatCents(section.gross_volume_cents)}

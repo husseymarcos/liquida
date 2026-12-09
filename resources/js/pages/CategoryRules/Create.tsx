@@ -26,10 +26,7 @@ export default function Create({ workspace }: Props) {
 
     return (
         <AppLayout workspace={workspace} title="Nueva regla de categoría">
-            <form
-                onSubmit={submit}
-                className="flex flex-col gap-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-            >
+            <form onSubmit={submit} className="flex flex-col gap-6 ds-card p-6">
                 <ErrorSummary errors={form.errors} />
                 <CategoryRuleForm form={form} />
                 <div className="flex items-center gap-2">

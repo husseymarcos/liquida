@@ -1,0 +1,754 @@
+/*
+ * Liquida design system: neutral surfaces, one cyan accent, tactile glossy controls.
+ * Components live in resources/js/components/system.tsx; /design-system shows them all.
+ */
+
+@font-face {
+    font-family: 'Geist';
+    src: url('../fonts/geist-sans.woff2') format('woff2');
+    font-weight: 400 800;
+    font-display: swap;
+}
+
+@font-face {
+    font-family: 'Geist Mono';
+    src: url('../fonts/geist-mono.woff2') format('woff2');
+    font-weight: 400 700;
+    font-display: swap;
+}
+
+:root {
+    --ds-bg: #f4f4f5;
+    --ds-surface: #ffffff;
+    --ds-line: #e4e4e7;
+    --ds-fg: #09090b;
+    --ds-muted: #71717a;
+    --ds-subtle: #a1a1aa;
+    --ds-accent: #5bdcf0;
+
+    --ds-gloss-dark: linear-gradient(180deg, #2b2b30 0%, #18181b 100%);
+    --ds-gloss-dark-hover: linear-gradient(180deg, #37373d 0%, #202024 100%);
+    --ds-shadow-dark:
+        inset 0 1.5px 1px rgb(255 255 255 / 0.24), inset 0 -2px 1.5px rgb(0 0 0 / 0.55), 0 2px 4px rgb(9 9 11 / 0.24),
+        0 0 0 1px rgb(9 9 11 / 0.85);
+    --ds-shadow-dark-press: inset 0 2px 3px rgb(0 0 0 / 0.65), 0 0 0 1px rgb(9 9 11 / 0.88);
+
+    --ds-gloss-light: linear-gradient(180deg, #ffffff 0%, #f1f1f4 100%);
+    --ds-gloss-light-hover: linear-gradient(180deg, #ffffff 0%, #e9e9ee 100%);
+    --ds-shadow-light:
+        inset 0 1.5px 1px #ffffff, inset 0 -1.5px 1px rgb(9 9 11 / 0.08), 0 1.5px 3px rgb(9 9 11 / 0.08),
+        0 0 0 1px rgb(9 9 11 / 0.11);
+    --ds-shadow-light-press: inset 0 2px 3px rgb(9 9 11 / 0.14), 0 0 0 1px rgb(9 9 11 / 0.14);
+
+    --ds-gloss-accent: linear-gradient(180deg, #8eeefb 0%, #4fd5ec 55%, #2fc3df 100%);
+    --ds-gloss-accent-hover: linear-gradient(180deg, #a2f2fc 0%, #5edcf1 55%, #36cae5 100%);
+    --ds-shadow-accent:
+        inset 0 1.5px 1px rgb(255 255 255 / 0.7), inset 0 -2px 1.5px rgb(6 90 110 / 0.35),
+        0 2px 6px rgb(47 195 223 / 0.35), 0 0 0 1px #1fa9c4;
+    --ds-shadow-accent-press: inset 0 2px 3px rgb(6 90 110 / 0.45), 0 0 0 1px #1fa9c4;
+
+    --ds-gloss-danger: linear-gradient(180deg, #e5484d 0%, #b42332 100%);
+    --ds-gloss-danger-hover: linear-gradient(180deg, #ec5a5f 0%, #c12a3a 100%);
+    --ds-shadow-danger:
+        inset 0 1.5px 1px rgb(255 255 255 / 0.32), inset 0 -2px 1.5px rgb(80 0 10 / 0.45),
+        0 2px 4px rgb(180 35 50 / 0.28), 0 0 0 1px #8f1a26;
+    --ds-shadow-danger-press: inset 0 2px 3px rgb(60 0 8 / 0.6), 0 0 0 1px #8f1a26;
+
+    --ds-shadow-card:
+        inset 0 1px 0 #ffffff, 0 1px 2px rgb(9 9 11 / 0.05), 0 6px 18px -6px rgb(9 9 11 / 0.06),
+        0 0 0 1px rgb(9 9 11 / 0.07);
+    --ds-shadow-well: inset 0 1px 2px rgb(9 9 11 / 0.07), 0 1px 0 rgb(255 255 255 / 0.9), 0 0 0 1px rgb(9 9 11 / 0.08);
+    --ds-shadow-menu:
+        0 0 0 1px rgb(9 9 11 / 0.08), 0 4px 8px -2px rgb(9 9 11 / 0.08), 0 16px 32px -8px rgb(9 9 11 / 0.18);
+
+    --ds-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
+    --ds-ease: cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@layer components {
+    /* Buttons: one pill shape, five finishes. The press sinks 1px and the gloss turns to an inset shadow. */
+    .ds-btn {
+        display: inline-flex;
+        flex-shrink: 0;
+        align-items: center;
+        justify-content: center;
+        gap: 7px;
+        height: 36px;
+        padding: 0 16px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        cursor: pointer;
+        user-select: none;
+        transition:
+            background 0.12s,
+            box-shadow 0.12s,
+            transform 90ms ease;
+    }
+    .ds-btn:active:not(:disabled) {
+        transform: translateY(1px) scale(0.985);
+    }
+    .ds-btn:focus-visible,
+    .ds-icon-btn:focus-visible,
+    .ds-chip:focus-visible,
+    .ds-seg__item:focus-visible,
+    .ds-select__trigger:focus-visible {
+        outline: 2px solid var(--ds-accent);
+        outline-offset: 2px;
+    }
+    .ds-btn:disabled,
+    .ds-icon-btn:disabled {
+        cursor: not-allowed;
+        opacity: 0.45;
+    }
+    .ds-btn--sm {
+        height: 28px;
+        padding: 0 12px;
+        gap: 5px;
+        font-size: 12.5px;
+    }
+    .ds-btn--lg {
+        height: 44px;
+        padding: 0 22px;
+        font-size: 15px;
+    }
+    .ds-btn svg {
+        transition: transform 0.2s var(--ds-spring);
+    }
+    .ds-btn:hover:not(:disabled) svg {
+        transform: translateX(2px);
+    }
+
+    .ds-gloss-dark {
+        background: var(--ds-gloss-dark);
+        color: #fff;
+        box-shadow: var(--ds-shadow-dark);
+    }
+    .ds-gloss-dark:hover:not(:disabled) {
+        background: var(--ds-gloss-dark-hover);
+    }
+    .ds-gloss-dark:active:not(:disabled) {
+        box-shadow: var(--ds-shadow-dark-press);
+    }
+    .ds-gloss-light {
+        background: var(--ds-gloss-light);
+        color: var(--ds-fg);
+        box-shadow: var(--ds-shadow-light);
+    }
+    .ds-gloss-light:hover:not(:disabled) {
+        background: var(--ds-gloss-light-hover);
+    }
+    .ds-gloss-light:active:not(:disabled) {
+        box-shadow: var(--ds-shadow-light-press);
+    }
+    .ds-gloss-accent {
+        background: var(--ds-gloss-accent);
+        color: #062f3a;
+        box-shadow: var(--ds-shadow-accent);
+    }
+    .ds-gloss-accent:hover:not(:disabled) {
+        background: var(--ds-gloss-accent-hover);
+    }
+    .ds-gloss-accent:active:not(:disabled) {
+        box-shadow: var(--ds-shadow-accent-press);
+    }
+    .ds-gloss-danger {
+        background: var(--ds-gloss-danger);
+        color: #fff;
+        box-shadow: var(--ds-shadow-danger);
+    }
+    .ds-gloss-danger:hover:not(:disabled) {
+        background: var(--ds-gloss-danger-hover);
+    }
+    .ds-gloss-danger:active:not(:disabled) {
+        box-shadow: var(--ds-shadow-danger-press);
+    }
+    .ds-ghost {
+        background: transparent;
+        color: var(--ds-muted);
+    }
+    .ds-ghost:hover:not(:disabled) {
+        background: rgb(9 9 11 / 0.05);
+        color: var(--ds-fg);
+    }
+
+    /* Icon buttons: round, glossy, and the icon answers the pointer with a small spring. */
+    .ds-icon-btn {
+        display: inline-grid;
+        flex-shrink: 0;
+        place-items: center;
+        width: 36px;
+        height: 36px;
+        border-radius: 999px;
+        cursor: pointer;
+        transition:
+            background 0.12s,
+            box-shadow 0.12s,
+            transform 90ms ease;
+    }
+    .ds-icon-btn > svg {
+        width: 17px;
+        height: 17px;
+        transition: transform 0.28s var(--ds-spring);
+    }
+    .ds-icon-btn:hover:not(:disabled) > svg {
+        transform: scale(1.14) rotate(-6deg);
+    }
+    .ds-icon-btn:active:not(:disabled) {
+        transform: scale(0.92);
+    }
+    .ds-icon-btn--sm {
+        width: 28px;
+        height: 28px;
+    }
+    .ds-icon-btn--sm > svg {
+        width: 14px;
+        height: 14px;
+    }
+    .ds-icon-btn--lg {
+        width: 56px;
+        height: 56px;
+    }
+    .ds-icon-btn--lg > svg {
+        width: 24px;
+        height: 24px;
+    }
+
+    /* The gem: a glossy little sphere that marks a state. It never stands for the state alone. */
+    .ds-gem {
+        --gem: var(--ds-subtle);
+        display: inline-block;
+        flex-shrink: 0;
+        width: 9px;
+        height: 9px;
+        border-radius: 999px;
+        background:
+            radial-gradient(circle at 32% 28%, rgb(255 255 255 / 0.95) 0 14%, rgb(255 255 255 / 0) 42%),
+            radial-gradient(circle at 50% 70%, var(--gem) 40%, color-mix(in oklab, var(--gem) 70%, black) 100%);
+        box-shadow:
+            0 0 0 1px color-mix(in oklab, var(--gem) 70%, black),
+            0 1px 2px color-mix(in oklab, var(--gem) 45%, transparent);
+    }
+    .ds-gem--live {
+        position: relative;
+    }
+    .ds-gem--live::after {
+        content: '';
+        position: absolute;
+        inset: -1px;
+        border-radius: inherit;
+        background: var(--gem);
+        animation: ds-ping 1.6s var(--ds-ease) infinite;
+    }
+    [data-tone='ok'] {
+        --gem: #22b07d;
+        --tone-fg: #14684a;
+        --tone-bg: #e3f6ec;
+    }
+    [data-tone='warn'] {
+        --gem: #f2b33d;
+        --tone-fg: #8a5a06;
+        --tone-bg: #fdf2dc;
+    }
+    [data-tone='alert'] {
+        --gem: #f0555a;
+        --tone-fg: #a5222c;
+        --tone-bg: #fde8e8;
+    }
+    [data-tone='accent'] {
+        --gem: #4fd5ec;
+        --tone-fg: #0a5566;
+        --tone-bg: #e0f8fc;
+    }
+    [data-tone='neutral'] {
+        --gem: #a1a1aa;
+        --tone-fg: #3f3f46;
+        --tone-bg: #f4f4f5;
+    }
+
+    /* Badges: a little glossy pill in the state's own colour, the same finish as the buttons. The sticker is the brand's playful one. */
+    .ds-badge {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 22px;
+        padding: 0 9px;
+        border-radius: 999px;
+        font-size: 12px;
+        font-weight: 550;
+        white-space: nowrap;
+        color: #fff;
+        text-shadow: 0 1px 0 color-mix(in oklab, var(--gem) 55%, black);
+        background: linear-gradient(
+            180deg,
+            color-mix(in oklab, var(--gem) 72%, white) 0%,
+            var(--gem) 55%,
+            color-mix(in oklab, var(--gem) 88%, black) 100%
+        );
+        box-shadow:
+            inset 0 1px 0.5px rgb(255 255 255 / 0.6),
+            inset 0 -1.5px 1px color-mix(in oklab, var(--gem) 60%, black),
+            0 1.5px 3px color-mix(in oklab, var(--gem) 35%, transparent),
+            0 0 0 1px color-mix(in oklab, var(--gem) 72%, black);
+        transition: transform 0.25s var(--ds-spring);
+    }
+    .ds-badge[data-tone='warn'] {
+        color: #5a3a00;
+        text-shadow: 0 1px 0 rgb(255 255 255 / 0.45);
+    }
+    .ds-badge[data-tone='accent'] {
+        color: #063f4c;
+        text-shadow: 0 1px 0 rgb(255 255 255 / 0.45);
+    }
+    .ds-badge:hover {
+        transform: translateY(-1px) scale(1.03);
+    }
+    .ds-badge svg {
+        width: 12px;
+        height: 12px;
+        flex-shrink: 0;
+    }
+    .ds-sticker {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 28px;
+        padding: 0 12px 0 4px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 600;
+        color: #fff;
+        background: var(--ds-gloss-dark);
+        box-shadow: var(--ds-shadow-dark);
+        transform: rotate(-3deg);
+        transition: transform 0.35s var(--ds-spring);
+    }
+    .ds-sticker:hover {
+        transform: rotate(2deg) scale(1.06);
+    }
+    .ds-sticker img {
+        width: 22px;
+        height: 22px;
+        border-radius: 999px;
+    }
+
+    /* Chips: filters you switch on; the check pops in. */
+    .ds-chip {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 12px;
+        border-radius: 999px;
+        font-size: 12.5px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        color: var(--ds-fg);
+        background: var(--ds-gloss-light);
+        box-shadow: var(--ds-shadow-light);
+        transition:
+            background 0.12s,
+            box-shadow 0.12s,
+            padding 0.25s var(--ds-ease),
+            transform 90ms ease;
+    }
+    .ds-chip:active {
+        transform: scale(0.96);
+    }
+    .ds-chip__check {
+        display: inline-grid;
+        place-items: center;
+        width: 0;
+        height: 16px;
+        margin-left: -6px;
+        border-radius: 999px;
+        overflow: hidden;
+        background: var(--ds-accent);
+        color: #062f3a;
+        transform: scale(0.4);
+        opacity: 0;
+        transition:
+            width 0.25s var(--ds-ease),
+            margin 0.25s var(--ds-ease),
+            transform 0.35s var(--ds-spring),
+            opacity 0.15s;
+    }
+    .ds-chip__check svg {
+        width: 10px;
+        height: 10px;
+        flex-shrink: 0;
+    }
+    .ds-chip[aria-pressed='true'] {
+        padding-left: 7px;
+        color: #fff;
+        background: var(--ds-gloss-dark);
+        box-shadow: var(--ds-shadow-dark);
+    }
+    .ds-chip[aria-pressed='true'] .ds-chip__check {
+        width: 16px;
+        margin-left: 0;
+        transform: scale(1);
+        opacity: 1;
+    }
+    .ds-chip__remove {
+        display: inline-grid;
+        place-items: center;
+        width: 16px;
+        height: 16px;
+        margin-right: -5px;
+        border-radius: 999px;
+        color: var(--ds-muted);
+        transition:
+            background 0.12s,
+            transform 0.25s var(--ds-spring);
+    }
+    .ds-chip__remove:hover {
+        background: rgb(9 9 11 / 0.08);
+        color: var(--ds-fg);
+        transform: rotate(90deg);
+    }
+
+    .ds-count {
+        display: inline-grid;
+        place-items: center;
+        min-width: 20px;
+        height: 20px;
+        padding: 0 6px;
+        border-radius: 999px;
+        font-size: 11px;
+        font-weight: 600;
+        font-variant-numeric: tabular-nums;
+        color: var(--ds-fg);
+        background: var(--ds-gloss-light);
+        box-shadow: var(--ds-shadow-light);
+    }
+    .ds-count--dark {
+        color: #fff;
+        background: var(--ds-gloss-dark);
+        box-shadow: var(--ds-shadow-dark);
+    }
+    .ds-count--accent {
+        color: #062f3a;
+        background: var(--ds-gloss-accent);
+        box-shadow: var(--ds-shadow-accent);
+    }
+
+    /* Keycaps: a real key with depth that goes down when pressed. */
+    .ds-kbd {
+        display: inline-grid;
+        place-items: center;
+        min-width: 22px;
+        height: 22px;
+        padding: 0 6px;
+        border-radius: 6px;
+        font-family: var(--font-mono);
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--ds-muted);
+        background: linear-gradient(180deg, #ffffff, #f4f4f5);
+        box-shadow:
+            inset 0 1px 0 #fff,
+            0 0 0 1px rgb(9 9 11 / 0.12),
+            0 2px 0 rgb(9 9 11 / 0.12);
+        transform: translateY(-1px);
+        transition:
+            transform 70ms,
+            box-shadow 70ms;
+    }
+    .ds-kbd:active,
+    .ds-kbd[data-pressed] {
+        transform: translateY(1px);
+        box-shadow:
+            inset 0 1px 0 #fff,
+            0 0 0 1px rgb(9 9 11 / 0.12);
+    }
+
+    /* Fields: a sunken well, the opposite of the raised buttons. */
+    .ds-field {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 14px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        color: var(--ds-fg);
+        background: var(--ds-surface);
+        box-shadow: var(--ds-shadow-well);
+        transition: box-shadow 0.15s;
+    }
+    .ds-field:focus-within {
+        box-shadow:
+            var(--ds-shadow-well),
+            0 0 0 3px color-mix(in oklab, var(--ds-accent) 45%, transparent);
+    }
+    .ds-field:has(:disabled) {
+        color: var(--ds-subtle);
+        background: var(--ds-bg);
+    }
+    .ds-field input {
+        min-width: 0;
+        flex: 1;
+        background: transparent;
+        outline: none;
+    }
+    .ds-field input::placeholder {
+        color: var(--ds-subtle);
+    }
+
+    /* The same sunken well on a bare input or textarea, for forms that bind the element directly. */
+    .ds-input {
+        width: 100%;
+        min-height: 36px;
+        padding: 7px 14px;
+        border-radius: 12px;
+        font-size: 13.5px;
+        color: var(--ds-fg);
+        background: var(--ds-surface);
+        box-shadow: var(--ds-shadow-well);
+        outline: none;
+        transition: box-shadow 0.15s;
+    }
+    .ds-input::placeholder {
+        color: var(--ds-subtle);
+    }
+    .ds-input:focus {
+        box-shadow:
+            var(--ds-shadow-well),
+            0 0 0 3px color-mix(in oklab, var(--ds-accent) 45%, transparent);
+    }
+    .ds-input:disabled {
+        color: var(--ds-subtle);
+        background: var(--ds-bg);
+    }
+    .ds-input[type='file'] {
+        padding: 4px;
+        border-radius: 999px;
+    }
+    .ds-input::file-selector-button {
+        height: 28px;
+        margin-right: 10px;
+        padding: 0 12px;
+        border: 0;
+        border-radius: 999px;
+        font-weight: 500;
+        color: var(--ds-fg);
+        background: var(--ds-gloss-light);
+        box-shadow: var(--ds-shadow-light);
+        cursor: pointer;
+    }
+
+    /* Segmented control: a dark glossy bar; the chosen segment is a white glossy key that slides along it. */
+    .ds-seg {
+        position: relative;
+        display: inline-flex;
+        padding: 3px;
+        border-radius: 999px;
+        background: var(--ds-gloss-dark);
+        box-shadow: var(--ds-shadow-dark);
+        isolation: isolate;
+    }
+    .ds-seg__thumb {
+        position: absolute;
+        z-index: -1;
+        top: 3px;
+        bottom: 3px;
+        left: 0;
+        border-radius: 999px;
+        background: var(--ds-gloss-light);
+        box-shadow:
+            inset 0 1.5px 1px #fff,
+            inset 0 -1.5px 1px rgb(9 9 11 / 0.1),
+            0 1px 3px rgb(0 0 0 / 0.5);
+        transition:
+            transform 0.38s var(--ds-spring),
+            width 0.38s var(--ds-spring);
+    }
+    .ds-seg__item {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        height: 30px;
+        padding: 0 14px;
+        border-radius: 999px;
+        font-size: 13px;
+        font-weight: 500;
+        color: rgb(255 255 255 / 0.6);
+        cursor: pointer;
+        transition: color 0.2s;
+    }
+    .ds-seg__item:hover {
+        color: #fff;
+    }
+    .ds-seg__item[aria-selected='true'] {
+        color: var(--ds-fg);
+    }
+    .ds-seg__count {
+        font-size: 11px;
+        font-variant-numeric: tabular-nums;
+        opacity: 0.6;
+    }
+
+    /* The app's section nav reuses the bar: links instead of tabs, the current page carries the white key. */
+    .ds-nav {
+        scrollbar-width: none;
+    }
+    .ds-nav .ds-seg__item[aria-current='page'] {
+        color: var(--ds-fg);
+        background: var(--ds-gloss-light);
+        box-shadow:
+            inset 0 1.5px 1px #fff,
+            inset 0 -1.5px 1px rgb(9 9 11 / 0.1),
+            0 1px 3px rgb(0 0 0 / 0.5);
+    }
+
+    /* Select: a glossy trigger and a floating list that springs open. */
+    .ds-select {
+        position: relative;
+        display: inline-block;
+    }
+    .ds-select__trigger {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 8px;
+        height: 36px;
+        padding: 0 12px 0 14px;
+        border-radius: 999px;
+        font-size: 13.5px;
+        font-weight: 500;
+        text-align: left;
+        cursor: pointer;
+    }
+    .ds-select__trigger:disabled {
+        cursor: not-allowed;
+        opacity: 0.5;
+    }
+    .ds-select__chevron {
+        width: 15px;
+        height: 15px;
+        margin-left: auto;
+        color: var(--ds-muted);
+        transition: transform 0.3s var(--ds-spring);
+    }
+    .ds-select[data-open] .ds-select__chevron {
+        transform: rotate(180deg);
+    }
+    .ds-select__menu {
+        position: absolute;
+        z-index: 50;
+        top: calc(100% + 6px);
+        left: 0;
+        min-width: min(100%, calc(100vw - 32px));
+        max-width: max(100%, min(360px, calc(100vw - 32px)));
+        max-height: 280px;
+        overflow-y: auto;
+        padding: 5px;
+        border-radius: 16px;
+        background: var(--ds-surface);
+        box-shadow: var(--ds-shadow-menu);
+        transform-origin: top center;
+        animation: ds-pop 0.22s var(--ds-spring);
+    }
+    .ds-select__option {
+        overflow-wrap: anywhere;
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        padding: 8px 10px;
+        border-radius: 10px;
+        font-size: 13.5px;
+        color: var(--ds-fg);
+        cursor: pointer;
+    }
+    .ds-select__option[data-active] {
+        background: var(--ds-bg);
+    }
+    .ds-select__option[aria-selected='true'] {
+        font-weight: 600;
+    }
+    .ds-select__tick {
+        width: 15px;
+        height: 15px;
+        margin-left: auto;
+        padding-left: 12px;
+        box-sizing: content-box;
+        color: var(--ds-fg);
+        animation: ds-pop 0.3s var(--ds-spring);
+    }
+
+    .ds-card {
+        border-radius: 24px;
+        background: var(--ds-surface);
+        box-shadow: var(--ds-shadow-card);
+    }
+
+    /* A dark glossy panel for the one figure a screen is about. */
+    .ds-panel-dark {
+        border-radius: 24px;
+        color: #fff;
+        background: var(--ds-gloss-dark);
+        box-shadow: var(--ds-shadow-dark);
+    }
+
+    .ds-spinner {
+        width: 15px;
+        height: 15px;
+        border-radius: 999px;
+        border: 2px solid currentColor;
+        border-right-color: transparent;
+        opacity: 0.8;
+        animation: ds-spin 0.7s linear infinite;
+    }
+}
+
+@keyframes ds-ping {
+    0% {
+        transform: scale(1);
+        opacity: 0.55;
+    }
+    80%,
+    100% {
+        transform: scale(2.6);
+        opacity: 0;
+    }
+}
+
+@keyframes ds-pop {
+    from {
+        opacity: 0;
+        transform: scale(0.94) translateY(-4px);
+    }
+}
+
+@keyframes ds-spin {
+    to {
+        transform: rotate(360deg);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    .ds-btn,
+    .ds-icon-btn,
+    .ds-icon-btn > svg,
+    .ds-badge,
+    .ds-sticker,
+    .ds-chip,
+    .ds-chip__check,
+    .ds-seg__thumb,
+    .ds-select__chevron {
+        transition: none;
+    }
+    .ds-gem--live::after,
+    .ds-select__menu,
+    .ds-select__tick {
+        animation: none;
+    }
+    .ds-sticker,
+    .ds-sticker:hover {
+        transform: none;
+    }
+}

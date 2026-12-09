@@ -4,6 +4,7 @@ import type { FormEvent } from 'react';
 
 import FilterRulesEditor from '../../components/FilterRulesEditor';
 import { FieldError } from '../../components/importsUi';
+import { Select } from '../../components/system';
 import { inputClass, labelClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import { LOGICAL_FIELDS } from '../../types/imports';
@@ -46,7 +47,7 @@ export default function Edit({ workspace, template, mapping, filters }: Props) {
         <AppLayout workspace={workspace} title="Editar plantilla">
             <Link
                 href={`/workspaces/${workspace.id}/import-templates/${template.id}`}
-                className="text-sm font-medium text-[#0B7DB8] hover:underline"
+                className="text-sm font-medium text-fg hover:underline"
             >
                 ← {template.name}
             </Link>
@@ -55,7 +56,7 @@ export default function Edit({ workspace, template, mapping, filters }: Props) {
                 importaciones ya procesadas.
             </p>
 
-            <form onSubmit={submit} className="mt-6 rounded-3xl bg-white p-6 shadow-sm">
+            <form onSubmit={submit} className="mt-6 ds-card p-6">
                 <div className="grid gap-3 sm:grid-cols-2">
                     <div>
                         <label htmlFor="edit-name" className={labelClass}>
@@ -73,20 +74,22 @@ export default function Edit({ workspace, template, mapping, filters }: Props) {
                         <label htmlFor="edit-kind" className={labelClass}>
                             Tipo
                         </label>
-                        <select
+                        <Select
                             id="edit-kind"
-                            className={inputClass}
+                            label="Tipo"
                             value={kind}
-                            onChange={(e) => setKind(e.target.value)}
-                        >
-                            <option value="primary_sales">Ventas principales</option>
-                            <option value="secondary_transfers">Transferencias / cobranzas</option>
-                        </select>
+                            onChange={setKind}
+                            options={[
+                                { value: 'primary_sales', label: 'Ventas principales' },
+                                { value: 'secondary_transfers', label: 'Transferencias / cobranzas' },
+                            ]}
+                            className="w-full"
+                        />
                         <FieldError>{form.errors.source_kind}</FieldError>
                     </div>
                 </div>
 
-                <h2 className="mt-6 font-semibold text-[#0B3B4D]">Mapeo de columnas</h2>
+                <h2 className="mt-6 font-semibold text-fg">Mapeo de columnas</h2>
                 <div className="mt-3 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
                     {LOGICAL_FIELDS.map((field) => (
                         <div key={field.key}>
@@ -111,17 +114,13 @@ export default function Edit({ workspace, template, mapping, filters }: Props) {
                 </div>
                 <FieldError>{form.errors.column_map_json}</FieldError>
 
-                <h2 className="mt-6 font-semibold text-[#0B3B4D]">Filas a excluir</h2>
+                <h2 className="mt-6 font-semibold text-fg">Filas a excluir</h2>
                 <div className="mt-3">
                     <FilterRulesEditor rules={rules} onChange={setRules} />
                 </div>
                 <FieldError>{form.errors.filter_rules_json}</FieldError>
 
-                <button
-                    type="submit"
-                    disabled={form.processing}
-                    className="mt-6 rounded-full bg-[#0B7DB8] px-5 py-2.5 text-sm font-semibold text-white hover:bg-[#0E8FC9] disabled:opacity-60"
-                >
+                <button type="submit" disabled={form.processing} className="mt-6 ds-btn ds-gloss-dark">
                     Guardar cambios
                 </button>
             </form>

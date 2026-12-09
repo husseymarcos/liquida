@@ -32,10 +32,7 @@ export default function Create({ workspace, reps }: Props) {
 
     return (
         <AppLayout workspace={workspace} title="Nuevo plan de comisión">
-            <form
-                onSubmit={submit}
-                className="flex flex-col gap-6 rounded-2xl border border-gray-200 bg-white p-6 shadow-sm"
-            >
+            <form onSubmit={submit} className="flex flex-col gap-6 ds-card p-6">
                 <ErrorSummary errors={form.errors} />
                 <PlanForm form={form} reps={reps} />
                 <div className="flex items-center gap-2">
