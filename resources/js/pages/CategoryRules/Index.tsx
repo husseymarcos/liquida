@@ -37,7 +37,7 @@ export default function Index({ workspace, rules, canWrite }: Props) {
                 ) : undefined
             }
         >
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted">
                 Las reglas exactas siempre ganan. El resto se aplica en orden de prioridad (menor primero).
             </p>
 
@@ -53,7 +53,7 @@ export default function Index({ workspace, rules, canWrite }: Props) {
                 <div className="overflow-x-auto ds-card">
                     <table className="w-full min-w-[680px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-200 bg-gray-50 text-xs tracking-wide text-gray-600 uppercase">
+                            <tr className="border-b border-line bg-base text-xs tracking-wide text-muted uppercase">
                                 <th className="px-4 py-3 font-semibold">Prioridad</th>
                                 <th className="px-4 py-3 font-semibold">Tipo</th>
                                 <th className="px-4 py-3 font-semibold">Patrón</th>
@@ -63,17 +63,17 @@ export default function Index({ workspace, rules, canWrite }: Props) {
                         </thead>
                         <tbody>
                             {rules.map((rule) => (
-                                <tr key={rule.id} className="border-b border-gray-100 last:border-0">
-                                    <td className="px-4 py-3 font-mono text-ink">{rule.priority}</td>
+                                <tr key={rule.id} className="border-b border-line last:border-0">
+                                    <td className="px-4 py-3 font-mono text-fg">{rule.priority}</td>
                                     <td className="px-4 py-3">
                                         <StatusPill tone={rule.match_type === 'exact' ? 'ok' : 'neutral'}>
                                             {MATCH_LABELS[rule.match_type]}
                                         </StatusPill>
                                     </td>
-                                    <td className="max-w-xs truncate px-4 py-3 font-mono text-ink" title={rule.pattern}>
+                                    <td className="max-w-xs truncate px-4 py-3 font-mono text-fg" title={rule.pattern}>
                                         {rule.pattern}
                                     </td>
-                                    <td className="px-4 py-3 font-medium text-ink">{rule.category_name}</td>
+                                    <td className="px-4 py-3 font-medium text-fg">{rule.category_name}</td>
                                     {canWrite && (
                                         <td className="px-4 py-3">
                                             <div className="flex items-center justify-end gap-1">

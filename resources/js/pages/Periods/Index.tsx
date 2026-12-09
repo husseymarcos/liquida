@@ -46,7 +46,7 @@ export default function Index({ workspace, periods, canWrite }: Props) {
                 <div className="overflow-x-auto ds-card">
                     <table className="w-full min-w-[720px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-200 bg-gray-50 text-xs tracking-wide text-gray-600 uppercase">
+                            <tr className="border-b border-line bg-base text-xs tracking-wide text-muted uppercase">
                                 <th className="px-4 py-3 font-semibold">Mes</th>
                                 <th className="px-4 py-3 font-semibold">Estado</th>
                                 <th className="px-4 py-3 text-right font-semibold">Importaciones</th>
@@ -57,11 +57,11 @@ export default function Index({ workspace, periods, canWrite }: Props) {
                         </thead>
                         <tbody>
                             {periods.map((row) => (
-                                <tr key={row.period.id} className="border-b border-gray-100 last:border-0">
+                                <tr key={row.period.id} className="border-b border-line last:border-0">
                                     <td className="px-4 py-3">
                                         <Link
                                             href={`${baseUrl}/${row.period.id}`}
-                                            className="font-mono font-medium text-brand-deep underline-offset-2 hover:underline"
+                                            className="font-mono font-medium text-fg underline-offset-2 hover:underline"
                                         >
                                             {row.period.year_month}
                                         </Link>
@@ -79,13 +79,11 @@ export default function Index({ workspace, periods, canWrite }: Props) {
                                             {PERIOD_STATUS_LABELS[row.period.status]}
                                         </StatusPill>
                                     </td>
-                                    <td className="px-4 py-3 text-right tabular-nums text-gray-600">
-                                        {row.import_count}
-                                    </td>
-                                    <td className="px-4 py-3 text-right tabular-nums text-gray-600">
+                                    <td className="px-4 py-3 text-right tabular-nums text-muted">{row.import_count}</td>
+                                    <td className="px-4 py-3 text-right tabular-nums text-muted">
                                         {row.transaction_count}
                                     </td>
-                                    <td className="px-4 py-3 text-right font-mono text-ink">
+                                    <td className="px-4 py-3 text-right font-mono text-fg">
                                         {formatCents(row.net_payout_cents)}
                                     </td>
                                     <td className="px-4 py-3">

@@ -84,10 +84,10 @@ function CardHeader({ icon, title, children }: { icon: ReactNode; title: string;
     return (
         <div className="flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-3">
-                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-gray-200 text-ink">
+                <span className="grid h-11 w-11 shrink-0 place-items-center rounded-full border border-line text-fg">
                     {icon}
                 </span>
-                <h2 className="truncate text-lg font-medium text-ink">{title}</h2>
+                <h2 className="truncate text-lg font-medium text-fg">{title}</h2>
             </div>
             {children}
         </div>
@@ -103,7 +103,7 @@ export default function Show({ workspace, dashboard }: Props) {
         return (
             <AppLayout workspace={workspace} title="Inicio" hideTitle>
                 <EmptyState title="Todavía no hay períodos para mostrar.">
-                    <p className="max-w-sm text-sm text-gray-500">
+                    <p className="max-w-sm text-sm text-muted">
                         Abrí el primer período, importá las ventas y calculá: acá vas a ver cuánto se liquida.
                     </p>
                     <Link href={`${base}/periods/create`} className={primaryButtonClass}>
@@ -192,7 +192,7 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
                             >
                                 <span
                                     aria-hidden="true"
-                                    className={`h-2 w-2 rounded-full ${chip.status === 'closed' ? 'bg-ok' : 'bg-brand'}`}
+                                    className={`h-2 w-2 rounded-full ${chip.status === 'closed' ? 'bg-ok' : 'bg-accent'}`}
                                 />
                                 {shortMonth(chip.label)}
                             </Link>
@@ -200,9 +200,9 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
                     })}
                 </nav>
                 <div className="text-right">
-                    <p className="text-xs text-gray-500">Estado del período</p>
-                    <p className="mt-0.5 flex items-center justify-end gap-1.5 text-base font-semibold text-ink">
-                        {closed ? <Lock className="h-4 w-4 text-ok" /> : <Wave className="h-4 w-4 text-brand-deep" />}
+                    <p className="text-xs text-muted">Estado del período</p>
+                    <p className="mt-0.5 flex items-center justify-end gap-1.5 text-base font-semibold text-fg">
+                        {closed ? <Lock className="h-4 w-4 text-ok" /> : <Wave className="h-4 w-4 text-fg" />}
                         {closed && period.closed_at
                             ? `Cerrado el ${shortDate(period.closed_at)}`
                             : PERIOD_STATUS_LABELS[period.status]}
@@ -211,9 +211,9 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
             </div>
 
             <div>
-                <p className="text-sm text-gray-500">Total a liquidar · {period.label}</p>
+                <p className="text-sm text-muted">Total a liquidar · {period.label}</p>
                 <div className="mt-2 flex flex-wrap items-center gap-3">
-                    <p className="text-4xl font-medium tracking-tight text-ink sm:text-6xl">
+                    <p className="text-4xl font-medium tracking-tight text-fg sm:text-6xl">
                         <Money cents={dashboard.totals.net_payout_cents} hidden={hidden} />
                     </p>
                     <button
@@ -228,7 +228,7 @@ function PayoutCard({ className, dashboard, period, periodUrl, base, hidden, onT
                     </button>
                 </div>
                 {dashboard.totals.adjustments_cents !== 0 && (
-                    <p className="mt-2 text-sm text-gray-500">
+                    <p className="mt-2 text-sm text-muted">
                         Incluye <Money cents={dashboard.totals.adjustments_cents} hidden={hidden} /> en ajustes
                     </p>
                 )}
@@ -275,7 +275,7 @@ function CommissionCard({
 
     return (
         <section
-            className={`relative isolate flex min-w-0 flex-col gap-6 overflow-hidden rounded-[28px] bg-brand p-5 text-ink sm:p-6 ${className}`}
+            className={`relative isolate flex min-w-0 flex-col gap-6 overflow-hidden rounded-[28px] bg-accent p-5 text-fg sm:p-6 ${className}`}
             aria-label="Comisión"
         >
             <Sparkle
@@ -285,9 +285,9 @@ function CommissionCard({
             />
 
             <div className="flex items-center justify-between gap-3">
-                <span className="inline-flex items-center gap-2 rounded-full bg-ink py-1 pr-1 pl-4 text-xs font-semibold tracking-wider text-white uppercase">
+                <span className="inline-flex items-center gap-2 rounded-full bg-fg py-1 pr-1 pl-4 text-xs font-semibold tracking-wider text-white uppercase">
                     {pacing ? `Día ${pacing.through_day} de ${pacing.days_in_month}` : 'Mes completo'}
-                    <span className="grid h-7 w-7 place-items-center rounded-full bg-brand text-ink">
+                    <span className="grid h-7 w-7 place-items-center rounded-full bg-accent text-fg">
                         <Sparkle className="h-4 w-4" fill="currentColor" stroke="none" />
                     </span>
                 </span>
@@ -414,19 +414,19 @@ function CategoriesCard({
     return (
         <section className={`${cardClass} flex flex-col gap-5 ${className}`}>
             <CardHeader icon={<PieChart className="h-5 w-5" />} title="Comisión por rubro">
-                <span className="rounded-full border border-gray-200 px-3.5 py-1.5 text-sm font-medium text-ink capitalize">
+                <span className="rounded-full border border-line px-3.5 py-1.5 text-sm font-medium text-fg capitalize">
                     {monthOf(period.label)}
                 </span>
             </CardHeader>
 
             {slices.length === 0 ? (
-                <p className="py-10 text-center text-sm text-gray-500">
+                <p className="py-10 text-center text-sm text-muted">
                     Calculá el período para ver la comisión por rubro.
                 </p>
             ) : (
                 <>
                     <Donut slices={slices}>
-                        <p className="text-lg font-semibold tracking-tight text-ink">
+                        <p className="text-lg font-semibold tracking-tight text-fg">
                             <Money cents={commissionCents} hidden={hidden} />
                         </p>
                         {changeBps !== null && (
@@ -437,10 +437,10 @@ function CategoriesCard({
                     </Donut>
 
                     {top && (
-                        <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-gray-200 px-4 py-1.5 text-sm text-ink">
-                            <Sparkle className="h-4 w-4 text-brand-deep" />
+                        <p className="mx-auto inline-flex items-center gap-2 rounded-full border border-line px-4 py-1.5 text-sm text-fg">
+                            <Sparkle className="h-4 w-4 text-fg" />
                             {top.name} genera el{' '}
-                            <span className="font-semibold text-brand-deep">{shareLabel(top.share_bps)}</span>
+                            <span className="font-semibold text-fg">{shareLabel(top.share_bps)}</span>
                         </p>
                     )}
 
@@ -452,13 +452,13 @@ function CategoriesCard({
                                     className="h-2.5 w-2.5 shrink-0 rounded-full"
                                     style={{ backgroundColor: CATEGORY_COLORS[index % CATEGORY_COLORS.length] }}
                                 />
-                                <span className={`truncate ${index === 0 ? 'font-medium text-ink' : 'text-gray-500'}`}>
+                                <span className={`truncate ${index === 0 ? 'font-medium text-fg' : 'text-muted'}`}>
                                     {slice.name}
                                 </span>
                                 <Money
                                     cents={slice.commission_cents}
                                     hidden={hidden}
-                                    className={`ml-auto text-xs ${index === 0 ? 'text-ink' : 'text-gray-500'}`}
+                                    className={`ml-auto text-xs ${index === 0 ? 'text-fg' : 'text-muted'}`}
                                 />
                             </li>
                         ))}
@@ -498,21 +498,21 @@ function RepsCard({
             <CardHeader icon={<Users className="h-5 w-5" />} title="Vendedores">
                 <Link
                     href={repsUrl}
-                    className="flex flex-col items-end gap-1 text-sm font-semibold text-ink hover:text-brand-deep"
+                    className="flex flex-col items-end gap-1 text-sm font-semibold text-fg hover:text-fg"
                 >
                     <span className="flex items-center gap-1.5">
                         <Users className="h-4 w-4" />
                         {reps.length} activos
                     </span>
-                    <span aria-hidden="true" className="h-1 w-full rounded-full bg-brand" />
+                    <span aria-hidden="true" className="h-1 w-full rounded-full bg-accent" />
                 </Link>
             </CardHeader>
 
             <div>
-                <p className="text-[2rem] leading-tight font-medium tracking-tight text-ink sm:text-4xl">
+                <p className="text-[2rem] leading-tight font-medium tracking-tight text-fg sm:text-4xl">
                     <Money cents={grossCents} hidden={hidden} />
                 </p>
-                <p className="mt-1 text-xs text-gray-500">
+                <p className="mt-1 text-xs text-muted">
                     Volumen bruto
                     {changeBps !== null && previousLabel && (
                         <>
@@ -528,7 +528,7 @@ function RepsCard({
             </div>
 
             {shown.length === 0 ? (
-                <p className="text-sm text-gray-500">Todavía no hay liquidaciones calculadas.</p>
+                <p className="text-sm text-muted">Todavía no hay liquidaciones calculadas.</p>
             ) : (
                 <ul className="flex flex-col gap-4">
                     {shown.map((rep, index) => {
@@ -537,23 +537,23 @@ function RepsCard({
                         return (
                             <li key={rep.id}>
                                 <div className="flex items-baseline justify-between gap-3 text-sm">
-                                    <span className={`truncate ${leader ? 'font-medium text-ink' : 'text-gray-500'}`}>
+                                    <span className={`truncate ${leader ? 'font-medium text-fg' : 'text-muted'}`}>
                                         {rep.name}
                                     </span>
                                     <Money
                                         cents={rep.net_payout_cents}
                                         hidden={hidden}
-                                        className={leader ? 'font-medium text-ink' : 'text-gray-500'}
+                                        className={leader ? 'font-medium text-fg' : 'text-muted'}
                                     />
                                 </div>
-                                <div className="relative mt-2 h-2.5 rounded-full bg-gray-100">
+                                <div className="relative mt-2 h-2.5 rounded-full bg-base">
                                     <div
-                                        className={`h-full rounded-full ${leader ? 'bg-brand' : 'bg-gray-200'}`}
+                                        className={`h-full rounded-full ${leader ? 'bg-accent' : 'bg-line'}`}
                                         style={{ width: `${width}%` }}
                                     />
                                     {leader && (
                                         <span
-                                            className="absolute top-1/2 -translate-x-full -translate-y-1/2 rounded-full bg-ink px-2.5 py-0.5 text-[11px] font-semibold text-white"
+                                            className="absolute top-1/2 -translate-x-full -translate-y-1/2 rounded-full bg-fg px-2.5 py-0.5 text-[11px] font-semibold text-white"
                                             style={{ left: `${width}%` }}
                                         >
                                             {shareLabel(rep.share_bps)}
@@ -565,9 +565,7 @@ function RepsCard({
                     })}
                 </ul>
             )}
-            {reps.length > REPS_SHOWN && (
-                <p className="-mt-1 text-xs text-gray-500">y {reps.length - REPS_SHOWN} más</p>
-            )}
+            {reps.length > REPS_SHOWN && <p className="-mt-1 text-xs text-muted">y {reps.length - REPS_SHOWN} más</p>}
         </section>
     );
 }
@@ -588,7 +586,7 @@ function CheckItem({
                     <Lock className="h-5 w-5" />
                 </span>
                 <div className="min-w-0">
-                    <p className="text-sm font-medium text-ink">Período cerrado</p>
+                    <p className="text-sm font-medium text-fg">Período cerrado</p>
                     <p className="text-xs text-ok">Liquidaciones congeladas, cuadran al centavo</p>
                 </div>
             </div>
@@ -604,7 +602,7 @@ function CheckItem({
                     <Check className="h-5 w-5" />
                 </span>
                 <div className="min-w-0 flex-1">
-                    <p className="text-sm font-medium text-ink">Cuadra al centavo</p>
+                    <p className="text-sm font-medium text-fg">Cuadra al centavo</p>
                     <p className="text-xs text-ok">Sin alertas: listo para cerrar</p>
                 </div>
                 <Link href={periodUrl} className={buttonClass('primary', 'sm')}>
@@ -628,7 +626,7 @@ function CheckItem({
                 <Alert className="h-5 w-5" />
             </span>
             <div className="min-w-0 flex-1">
-                <p className="truncate text-sm font-medium text-ink">{title}</p>
+                <p className="truncate text-sm font-medium text-fg">{title}</p>
                 <p className="text-xs text-warn">Revisalo antes de cerrar</p>
             </div>
             <Link href={periodUrl} className={buttonClass('primary', 'sm')}>
@@ -670,14 +668,14 @@ function ActivityCard({
 
             <CheckItem checks={checks} period={period} periodUrl={periodUrl} />
 
-            <ul className="flex flex-col divide-y divide-gray-100">
+            <ul className="flex flex-col divide-y divide-line">
                 {activity.map((item) => (
                     <li key={`${item.kind}-${item.period_id}-${item.at}`}>
                         <Link
                             href={`${base}/periods/${item.period_id}`}
-                            className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-panel"
+                            className="-mx-2 flex items-center gap-3 rounded-xl px-2 py-3 transition hover:bg-base"
                         >
-                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-gray-200 text-ink">
+                            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full border border-line text-fg">
                                 {item.kind === 'close' ? (
                                     <Lock className="h-[18px] w-[18px]" />
                                 ) : (
@@ -685,8 +683,8 @@ function ActivityCard({
                                 )}
                             </span>
                             <div className="min-w-0 flex-1">
-                                <p className="truncate text-sm font-medium text-ink">{item.title}</p>
-                                <p className="truncate text-xs text-gray-500">
+                                <p className="truncate text-sm font-medium text-fg">{item.title}</p>
+                                <p className="truncate text-xs text-muted">
                                     {item.detail} · {shortDate(item.at)}
                                 </p>
                             </div>

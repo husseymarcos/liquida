@@ -19,7 +19,7 @@ export default function Login() {
             footer={
                 <>
                     ¿No tenés cuenta?{' '}
-                    <Link href="/register" className="font-semibold text-ink underline underline-offset-4">
+                    <Link href="/register" className="font-semibold text-fg underline underline-offset-4">
                         Creá una
                     </Link>
                 </>
@@ -49,10 +49,10 @@ export default function Login() {
                         onChange={(e) => form.setData('password', e.target.value)}
                     />
                 </AuthField>
-                <label className="flex items-center gap-2 text-sm text-gray-600">
+                <label className="flex items-center gap-2 text-sm text-muted">
                     <input
                         type="checkbox"
-                        className="h-4 w-4 rounded accent-ink"
+                        className="h-4 w-4 rounded accent-fg"
                         checked={form.data.remember}
                         onChange={(e) => form.setData('remember', e.target.checked)}
                     />

@@ -22,7 +22,7 @@ export default function Index({ workspace, templates }: Props) {
                 </Link>
             }
         >
-            <p className="text-sm text-gray-500">
+            <p className="text-sm text-muted">
                 Mapeás las columnas una sola vez; el mes que viene importás en un clic.
             </p>
 
@@ -30,7 +30,7 @@ export default function Index({ workspace, templates }: Props) {
                 <div className="mt-8 ds-card p-10 text-center">
                     <img src={dolphinWave} alt="" aria-hidden="true" className="mx-auto h-24 w-24 object-contain" />
                     <h2 className="mt-3 text-lg font-semibold text-fg">Todavía no hay plantillas</h2>
-                    <p className="mx-auto mt-1 max-w-md text-sm text-gray-500">
+                    <p className="mx-auto mt-1 max-w-md text-sm text-muted">
                         Subí el CSV de este mes, mapeá sus columnas y guardá la plantilla. El próximo mes solo elegís el
                         archivo y el período.
                     </p>
@@ -45,7 +45,7 @@ export default function Index({ workspace, templates }: Props) {
                 <div className="mt-6 overflow-hidden ds-card">
                     <table className="w-full text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                            <tr className="border-b border-line text-xs uppercase tracking-wide text-subtle">
                                 <th className="px-5 py-3 font-medium">Nombre</th>
                                 <th className="px-5 py-3 font-medium">Tipo</th>
                                 <th className="px-5 py-3 font-medium">Creada</th>
@@ -54,15 +54,10 @@ export default function Index({ workspace, templates }: Props) {
                         </thead>
                         <tbody>
                             {templates.map((template) => (
-                                <tr
-                                    key={template.id}
-                                    className="border-b border-gray-50 last:border-0 hover:bg-[#F4FBFD]"
-                                >
+                                <tr key={template.id} className="border-b border-base last:border-0 hover:bg-[#F4FBFD]">
                                     <td className="px-5 py-3 font-medium text-fg">{template.name}</td>
-                                    <td className="px-5 py-3 text-gray-600">{sourceKindLabel(template.source_kind)}</td>
-                                    <td className="px-5 py-3 text-gray-500">
-                                        {template.created_at?.slice(0, 10) ?? '—'}
-                                    </td>
+                                    <td className="px-5 py-3 text-muted">{sourceKindLabel(template.source_kind)}</td>
+                                    <td className="px-5 py-3 text-muted">{template.created_at?.slice(0, 10) ?? '—'}</td>
                                     <td className="px-5 py-3 text-right">
                                         <Link
                                             href={`/workspaces/${workspace.id}/import-templates/${template.id}`}

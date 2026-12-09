@@ -71,7 +71,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
             >
                 ← Plantillas
             </Link>
-            <p className="text-sm text-gray-500">{sourceKindLabel(template.source_kind)}</p>
+            <p className="text-sm text-muted">{sourceKindLabel(template.source_kind)}</p>
 
             <section className="ds-panel-dark mt-6 p-6">
                 <h2 className="text-lg font-semibold">Importar el próximo mes en un clic</h2>
@@ -114,7 +114,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                     <dl className="mt-3 space-y-2 text-sm">
                         {LOGICAL_FIELDS.filter((f) => mapping[f.key]).map((field) => (
                             <div key={field.key} className="flex justify-between gap-4">
-                                <dt className="text-gray-500">{field.label}</dt>
+                                <dt className="text-muted">{field.label}</dt>
                                 <dd className="font-medium text-fg">{mapping[field.key]}</dd>
                             </div>
                         ))}
@@ -123,7 +123,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                 <section className="ds-card p-6">
                     <h2 className="font-semibold text-fg">Filas excluidas</h2>
                     {filters.exclude?.length ? (
-                        <ul className="mt-3 space-y-2 text-sm text-gray-700">
+                        <ul className="mt-3 space-y-2 text-sm text-fg">
                             {filters.exclude.map((rule: ExclusionRule, i: number) => (
                                 <li key={i}>
                                     Si <strong>{fieldLabel(rule.field)}</strong> {operatorLabel(rule.operator)}{' '}
@@ -132,7 +132,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                             ))}
                         </ul>
                     ) : (
-                        <p className="mt-3 text-sm text-gray-500">Sin reglas: se importan todas las filas.</p>
+                        <p className="mt-3 text-sm text-muted">Sin reglas: se importan todas las filas.</p>
                     )}
                 </section>
             </div>
@@ -140,11 +140,9 @@ export default function Show({ workspace, template, mapping, filters, imports }:
             <section className="mt-6 ds-card p-6">
                 <h2 className="font-semibold text-fg">Importaciones con esta plantilla</h2>
                 {imports.length === 0 ? (
-                    <p className="mt-3 text-sm text-gray-500">
-                        Todavía no se importó ningún archivo con esta plantilla.
-                    </p>
+                    <p className="mt-3 text-sm text-muted">Todavía no se importó ningún archivo con esta plantilla.</p>
                 ) : (
-                    <ul className="mt-3 divide-y divide-gray-50">
+                    <ul className="mt-3 divide-y divide-base">
                         {imports.map((imp) => (
                             <li key={imp.id} className="flex items-center justify-between py-3">
                                 <Link
@@ -153,7 +151,7 @@ export default function Show({ workspace, template, mapping, filters, imports }:
                                 >
                                     {imp.original_filename}
                                 </Link>
-                                <span className="flex items-center gap-3 text-sm text-gray-500">
+                                <span className="flex items-center gap-3 text-sm text-muted">
                                     {imp.row_count} filas
                                     <ImportStatusPill status={imp.status} />
                                 </span>

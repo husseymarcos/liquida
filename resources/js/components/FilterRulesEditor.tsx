@@ -48,7 +48,7 @@ export default function FilterRulesEditor({
                     </div>
                 ))}
                 {rules.length === 0 ? (
-                    <p className="text-sm text-gray-500">Sin reglas: se importan todas las filas del archivo.</p>
+                    <p className="text-sm text-muted">Sin reglas: se importan todas las filas del archivo.</p>
                 ) : null}
             </div>
             <button
@@ -58,7 +58,7 @@ export default function FilterRulesEditor({
             >
                 + Agregar exclusión
             </button>
-            <p className="mt-2 text-xs text-gray-500">
+            <p className="mt-2 text-xs text-muted">
                 Las comparaciones no distinguen mayúsculas. Ejemplo: excluir las filas cuyo estado es igual a DEMO, o no
                 es igual a confirmada.
             </p>

@@ -56,7 +56,7 @@ export default function Index({ workspace, plans, canWrite }: Props) {
                 <div className="overflow-x-auto ds-card">
                     <table className="w-full min-w-[760px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-200 bg-gray-50 text-xs tracking-wide text-gray-600 uppercase">
+                            <tr className="border-b border-line bg-base text-xs tracking-wide text-muted uppercase">
                                 <th className="px-4 py-3 font-semibold">Vigente desde</th>
                                 <th className="px-4 py-3 font-semibold">Nombre</th>
                                 <th className="px-4 py-3 font-semibold">Vendedor</th>
@@ -68,20 +68,20 @@ export default function Index({ workspace, plans, canWrite }: Props) {
                         </thead>
                         <tbody>
                             {plans.map((plan) => (
-                                <tr key={plan.id} className="border-b border-gray-100 last:border-0">
-                                    <td className="px-4 py-3 font-mono text-ink">{plan.valid_from}</td>
-                                    <td className="px-4 py-3 font-medium text-ink">{plan.name}</td>
-                                    <td className="px-4 py-3 text-gray-600">{plan.rep_name ?? 'Predeterminado'}</td>
+                                <tr key={plan.id} className="border-b border-line last:border-0">
+                                    <td className="px-4 py-3 font-mono text-fg">{plan.valid_from}</td>
+                                    <td className="px-4 py-3 font-medium text-fg">{plan.name}</td>
+                                    <td className="px-4 py-3 text-muted">{plan.rep_name ?? 'Predeterminado'}</td>
                                     <td className="px-4 py-3">
                                         <StatusPill tone="neutral">
                                             {IVA_LABELS[plan.iva_mode]}
                                             {plan.iva_mode === 'excluded' ? ` · ${formatBps(plan.iva_rate_bps)}` : ''}
                                         </StatusPill>
                                     </td>
-                                    <td className="px-4 py-3 text-right font-mono text-ink">
+                                    <td className="px-4 py-3 text-right font-mono text-fg">
                                         {formatBps(plan.split_bps)}
                                     </td>
-                                    <td className="px-4 py-3 text-right font-mono text-ink">
+                                    <td className="px-4 py-3 text-right font-mono text-fg">
                                         {formatBps(plan.default_rate_bps)}
                                     </td>
                                     {canWrite && (

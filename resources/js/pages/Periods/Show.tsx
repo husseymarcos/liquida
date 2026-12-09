@@ -124,10 +124,7 @@ export default function Show({
                 ) : undefined
             }
         >
-            <Link
-                href={`/workspaces/${workspace.id}/periods`}
-                className="text-sm font-medium text-brand-deep hover:underline"
-            >
+            <Link href={`/workspaces/${workspace.id}/periods`} className="text-sm font-medium text-fg hover:underline">
                 ← Períodos
             </Link>
 
@@ -136,7 +133,7 @@ export default function Show({
                     {PERIOD_STATUS_LABELS[period.status]}
                 </StatusPill>
                 {closed && period.closed_at ? (
-                    <span className="text-sm text-gray-500">Cerrado el {period.closed_at}</span>
+                    <span className="text-sm text-muted">Cerrado el {period.closed_at}</span>
                 ) : null}
             </div>
 
@@ -160,10 +157,7 @@ export default function Show({
 
             {statements.length > 0 ? (
                 <div>
-                    <Link
-                        href={`${baseUrl}/total-company`}
-                        className="text-sm font-semibold text-brand-deep hover:underline"
-                    >
+                    <Link href={`${baseUrl}/total-company`} className="text-sm font-semibold text-fg hover:underline">
                         Ver total de la empresa por vendedor →
                     </Link>
                 </div>
@@ -214,30 +208,30 @@ function GuardrailsPanel({ guardrails, imports }: { guardrails: Guardrails; impo
     return (
         <section className="ds-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-ink">Guardrails pre-cierre</h2>
+                <h2 className="text-base font-semibold text-fg">Guardrails pre-cierre</h2>
                 <StatusPill tone={!guardrails.has_statements ? 'neutral' : guardrails.balanced ? 'ok' : 'warn'}>
                     {balanceLabel}
                 </StatusPill>
             </div>
             <dl className="mt-4 grid gap-3 text-sm sm:grid-cols-2 lg:grid-cols-4">
                 <div>
-                    <dt className="text-xs uppercase tracking-wide text-gray-400">Ventas hasta</dt>
-                    <dd className="font-medium text-ink">{guardrails.primary_max_date ?? '—'}</dd>
+                    <dt className="text-xs uppercase tracking-wide text-subtle">Ventas hasta</dt>
+                    <dd className="font-medium text-fg">{guardrails.primary_max_date ?? '—'}</dd>
                 </div>
                 <div>
-                    <dt className="text-xs uppercase tracking-wide text-gray-400">Transferencias hasta</dt>
-                    <dd className="font-medium text-ink">{guardrails.secondary_max_date ?? '—'}</dd>
+                    <dt className="text-xs uppercase tracking-wide text-subtle">Transferencias hasta</dt>
+                    <dd className="font-medium text-fg">{guardrails.secondary_max_date ?? '—'}</dd>
                 </div>
                 <div>
-                    <dt className="text-xs uppercase tracking-wide text-gray-400">Sin clasificar</dt>
-                    <dd className="font-medium text-ink">{guardrails.unclassified_count} movimiento(s)</dd>
+                    <dt className="text-xs uppercase tracking-wide text-subtle">Sin clasificar</dt>
+                    <dd className="font-medium text-fg">{guardrails.unclassified_count} movimiento(s)</dd>
                 </div>
                 <div>
-                    <dt className="text-xs uppercase tracking-wide text-gray-400">A pagar calculado</dt>
-                    <dd className="font-mono font-medium text-ink">{formatCents(guardrails.net_payout_total_cents)}</dd>
+                    <dt className="text-xs uppercase tracking-wide text-subtle">A pagar calculado</dt>
+                    <dd className="font-mono font-medium text-fg">{formatCents(guardrails.net_payout_total_cents)}</dd>
                 </div>
             </dl>
-            <p className="mt-2 text-xs text-gray-500">
+            <p className="mt-2 text-xs text-muted">
                 {imports.length} importación(es) adjunta(s). Las advertencias no bloquean el cierre; el balance al
                 centavo sí.
             </p>
@@ -253,7 +247,7 @@ function GuardrailsPanel({ guardrails, imports }: { guardrails: Guardrails; impo
                     ))}
                 </ul>
             ) : (
-                <p className="mt-4 text-sm text-gray-500">Sin advertencias pre-cierre.</p>
+                <p className="mt-4 text-sm text-muted">Sin advertencias pre-cierre.</p>
             )}
         </section>
     );
@@ -271,9 +265,9 @@ interface AttachFormProps {
 function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: AttachFormProps) {
     return (
         <section className="ds-card p-6">
-            <h2 className="text-base font-semibold text-ink">Importaciones del período</h2>
+            <h2 className="text-base font-semibold text-fg">Importaciones del período</h2>
             {imports.length === 0 ? (
-                <p className="mt-2 text-sm text-gray-500">
+                <p className="mt-2 text-sm text-muted">
                     Todavía no hay archivos adjuntos. Adjuntá la exportación de ventas y, si aplica, la de
                     transferencias/cobranzas.
                 </p>
@@ -281,7 +275,7 @@ function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: Att
                 <div className="mt-3 overflow-x-auto">
                     <table className="w-full min-w-[640px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                            <tr className="border-b border-line text-xs uppercase tracking-wide text-subtle">
                                 <th className="py-2 pr-3 font-medium">Archivo</th>
                                 <th className="py-2 pr-3 font-medium">Tipo</th>
                                 <th className="py-2 pr-3 font-medium">Estado</th>
@@ -291,21 +285,21 @@ function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: Att
                         </thead>
                         <tbody>
                             {imports.map((imp) => (
-                                <tr key={imp.id} className="border-b border-gray-50 last:border-0">
+                                <tr key={imp.id} className="border-b border-base last:border-0">
                                     <td className="py-2 pr-3">
-                                        <span className="font-medium text-ink">{imp.original_filename}</span>
+                                        <span className="font-medium text-fg">{imp.original_filename}</span>
                                         {imp.error_message ? (
                                             <span className="block max-w-md truncate text-xs text-red-700">
                                                 {imp.error_message}
                                             </span>
                                         ) : null}
                                     </td>
-                                    <td className="py-2 pr-3 text-gray-600">{sourceKindLabel(imp.source_kind)}</td>
+                                    <td className="py-2 pr-3 text-muted">{sourceKindLabel(imp.source_kind)}</td>
                                     <td className="py-2 pr-3">
                                         <ImportStatusPill status={imp.status} />
                                     </td>
-                                    <td className="py-2 pr-3 text-right tabular-nums text-gray-600">{imp.row_count}</td>
-                                    <td className="py-2 whitespace-nowrap text-gray-500">
+                                    <td className="py-2 pr-3 text-right tabular-nums text-muted">{imp.row_count}</td>
+                                    <td className="py-2 whitespace-nowrap text-muted">
                                         {imp.min_date && imp.max_date ? `${imp.min_date} → ${imp.max_date}` : '—'}
                                     </td>
                                 </tr>
@@ -315,7 +309,7 @@ function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: Att
                 </div>
             )}
             {writable ? (
-                <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
+                <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
                     <Field label="Plantilla" htmlFor="attach-template" error={attachForm.errors.template_id}>
                         <Select
                             id="attach-template"
@@ -346,7 +340,7 @@ function ImportsCard({ imports, templates, writable, attachForm, onSubmit }: Att
                         Adjuntar importación
                     </button>
                     {templates.length === 0 ? (
-                        <p className="text-sm text-gray-500">Creá primero una plantilla de importación.</p>
+                        <p className="text-sm text-muted">Creá primero una plantilla de importación.</p>
                     ) : null}
                 </form>
             ) : null}
@@ -367,9 +361,9 @@ function InboxCard({
 }) {
     return (
         <section className="ds-card p-6">
-            <h2 className="text-base font-semibold text-ink">Bandeja de sin clasificar</h2>
+            <h2 className="text-base font-semibold text-fg">Bandeja de sin clasificar</h2>
             {items.length === 0 ? (
-                <p className="mt-2 text-sm text-gray-500">
+                <p className="mt-2 text-sm text-muted">
                     Todo está clasificado. Los clientes o ítems nuevos sin regla aparecen acá antes del cierre.
                 </p>
             ) : (
@@ -414,10 +408,10 @@ function InboxItemForm({
 
     const inputId = `inbox-${item.subject.replace(/[^a-zA-Z0-9]+/g, '-')}`;
     return (
-        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl bg-gray-50 px-4 py-3">
+        <form onSubmit={submit} className="flex flex-wrap items-end gap-3 rounded-xl bg-base px-4 py-3">
             <div className="min-w-44">
-                <p className="text-sm font-semibold text-ink">{item.subject}</p>
-                <p className="text-xs text-gray-600">
+                <p className="text-sm font-semibold text-fg">{item.subject}</p>
+                <p className="text-xs text-muted">
                     {item.transaction_count} movimiento(s) · {formatCents(item.gross_cents)}
                     {item.last_occurred_on ? ` · último ${item.last_occurred_on}` : ''}
                 </p>
@@ -487,8 +481,8 @@ function AdjustmentsCard({
 }: AdjustmentsCardProps) {
     return (
         <section className="ds-card p-6">
-            <h2 className="text-base font-semibold text-ink">Ajustes manuales</h2>
-            <p className="mt-1 text-sm text-gray-500">
+            <h2 className="text-base font-semibold text-fg">Ajustes manuales</h2>
+            <p className="mt-1 text-sm text-muted">
                 Montos firmados por vendedor (un anticipo es negativo). El motivo es obligatorio.
             </p>
             {adjustments.length > 0 ? (
@@ -496,11 +490,11 @@ function AdjustmentsCard({
                     {adjustments.map((adj) => (
                         <li
                             key={adj.id}
-                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm"
+                            className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-base px-3 py-2 text-sm"
                         >
                             <span>
-                                <strong className="text-ink">{adj.rep_name}</strong>{' '}
-                                <span className="text-gray-500">({adj.rep_code})</span> ·{' '}
+                                <strong className="text-fg">{adj.rep_name}</strong>{' '}
+                                <span className="text-muted">({adj.rep_code})</span> ·{' '}
                                 <span className="font-mono">{formatCents(adj.amount_cents)}</span> · {adj.reason}
                             </span>
                             {writable ? (
@@ -520,10 +514,10 @@ function AdjustmentsCard({
                     ))}
                 </ul>
             ) : (
-                <p className="mt-2 text-sm text-gray-500">Sin ajustes en este período.</p>
+                <p className="mt-2 text-sm text-muted">Sin ajustes en este período.</p>
             )}
             {writable ? (
-                <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-gray-100 pt-4">
+                <form onSubmit={onSubmit} className="mt-4 flex flex-wrap items-end gap-3 border-t border-line pt-4">
                     <Field label="Vendedor" htmlFor="adj-rep" error={form.errors.rep_id}>
                         <Select
                             id="adj-rep"
@@ -567,7 +561,7 @@ function AdjustmentsCard({
                 </form>
             ) : null}
             {!writable && adjustments.length > 0 ? (
-                <p className="mt-2 text-xs text-gray-400">
+                <p className="mt-2 text-xs text-subtle">
                     Los ajustes se muestran de referencia; el período no es editable.
                 </p>
             ) : null}
@@ -589,19 +583,19 @@ function StatementsCard({
     const base = `/workspaces/${workspaceId}/periods/${periodId}`;
     return (
         <section className="ds-card p-6">
-            <h2 className="text-base font-semibold text-ink">Liquidaciones</h2>
+            <h2 className="text-base font-semibold text-fg">Liquidaciones</h2>
             {statements.length === 0 ? (
-                <p className="mt-2 text-sm text-gray-500">
+                <p className="mt-2 text-sm text-muted">
                     Todavía no hay liquidaciones calculadas. Importá archivos y presioná «Calcular».
                 </p>
             ) : (
                 <div className="mt-4 flex flex-col gap-6">
                     {statements.map((stmt) => (
-                        <article key={stmt.id} className="rounded-xl border border-gray-100">
-                            <header className="flex flex-wrap items-center justify-between gap-2 bg-gray-50 px-4 py-3">
-                                <p className="font-semibold text-ink">
+                        <article key={stmt.id} className="rounded-xl border border-line">
+                            <header className="flex flex-wrap items-center justify-between gap-2 bg-base px-4 py-3">
+                                <p className="font-semibold text-fg">
                                     {stmt.rep_name}{' '}
-                                    <span className="font-mono text-sm text-gray-500">({stmt.rep_code})</span>
+                                    <span className="font-mono text-sm text-muted">({stmt.rep_code})</span>
                                 </p>
                                 <StatusPill tone={stmt.status === 'final' ? 'ok' : 'neutral'}>
                                     {stmt.status === 'final' ? 'Congelada' : 'Borrador'}
@@ -609,19 +603,19 @@ function StatementsCard({
                             </header>
                             <dl className="grid gap-2 px-4 py-3 text-sm sm:grid-cols-4">
                                 <div>
-                                    <dt className="text-xs uppercase tracking-wide text-gray-400">Volumen bruto</dt>
+                                    <dt className="text-xs uppercase tracking-wide text-subtle">Volumen bruto</dt>
                                     <dd className="font-mono">{formatCents(stmt.gross_volume_cents)}</dd>
                                 </div>
                                 <div>
-                                    <dt className="text-xs uppercase tracking-wide text-gray-400">Comisión</dt>
+                                    <dt className="text-xs uppercase tracking-wide text-subtle">Comisión</dt>
                                     <dd className="font-mono">{formatCents(stmt.commission_cents)}</dd>
                                 </div>
                                 <div>
-                                    <dt className="text-xs uppercase tracking-wide text-gray-400">Ajustes</dt>
+                                    <dt className="text-xs uppercase tracking-wide text-subtle">Ajustes</dt>
                                     <dd className="font-mono">{formatCents(stmt.adjustments_cents)}</dd>
                                 </div>
                                 <div>
-                                    <dt className="text-xs uppercase tracking-wide text-gray-400">A pagar</dt>
+                                    <dt className="text-xs uppercase tracking-wide text-subtle">A pagar</dt>
                                     <dd className="font-mono font-semibold">{formatCents(stmt.net_payout_cents)}</dd>
                                 </div>
                             </dl>
@@ -652,7 +646,7 @@ function StatementsCard({
                                         Generar PDF
                                     </button>
                                 ) : null}
-                                <span className="text-xs text-gray-400">
+                                <span className="text-xs text-subtle">
                                     El CSV y el PDF salen de la liquidación congelada, al centavo.
                                 </span>
                             </div>
@@ -660,7 +654,7 @@ function StatementsCard({
                                 <div className="overflow-x-auto px-4 pb-2">
                                     <table className="w-full min-w-[560px] text-left text-sm">
                                         <thead>
-                                            <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                                            <tr className="border-b border-line text-xs uppercase tracking-wide text-subtle">
                                                 <th className="py-1 pr-3 font-medium">Categoría</th>
                                                 <th className="py-1 pr-3 font-medium">Método</th>
                                                 <th className="py-1 pr-3 text-right font-medium">Líneas</th>
@@ -671,12 +665,10 @@ function StatementsCard({
                                             {stmt.groups.map((g) => (
                                                 <tr
                                                     key={`${g.category}-${g.payment_method}`}
-                                                    className="border-b border-gray-50 last:border-0"
+                                                    className="border-b border-base last:border-0"
                                                 >
                                                     <td className="py-1 pr-3">{g.category}</td>
-                                                    <td className="py-1 pr-3 text-gray-600">
-                                                        {g.payment_method || '—'}
-                                                    </td>
+                                                    <td className="py-1 pr-3 text-muted">{g.payment_method || '—'}</td>
                                                     <td className="py-1 pr-3 text-right tabular-nums">
                                                         {g.line_count}
                                                     </td>
@@ -693,7 +685,7 @@ function StatementsCard({
                                 <div className="overflow-x-auto px-4 pb-4">
                                     <table className="w-full min-w-[720px] text-left text-sm">
                                         <thead>
-                                            <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                                            <tr className="border-b border-line text-xs uppercase tracking-wide text-subtle">
                                                 <th className="py-1 pr-3 font-medium">Detalle</th>
                                                 <th className="py-1 pr-3 text-right font-medium">Base</th>
                                                 <th className="py-1 pr-3 text-right font-medium">Tasa</th>
@@ -703,7 +695,7 @@ function StatementsCard({
                                         </thead>
                                         <tbody>
                                             {stmt.lines.map((line) => (
-                                                <tr key={line.id} className="border-b border-gray-50 last:border-0">
+                                                <tr key={line.id} className="border-b border-base last:border-0">
                                                     <td className="py-1 pr-3">{line.description}</td>
                                                     <td className="py-1 pr-3 text-right font-mono">
                                                         {formatCents(line.base_cents)}

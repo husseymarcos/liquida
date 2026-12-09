@@ -25,7 +25,7 @@ export default function Register() {
             footer={
                 <>
                     ¿Ya tenés cuenta?{' '}
-                    <Link href="/login" className="font-semibold text-ink underline underline-offset-4">
+                    <Link href="/login" className="font-semibold text-fg underline underline-offset-4">
                         Ingresá
                     </Link>
                 </>
