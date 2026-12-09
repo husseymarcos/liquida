@@ -12,13 +12,12 @@ import (
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
-	"go.laravel.com/model"
 	"go.laravel.com/rate"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/models"
+	"app/handlers/workspaces"
 )
 
 // LoginForm is the sign-in form.
@@ -60,19 +59,12 @@ func Store(r *web.Request) *web.Response {
 	}
 	_ = rate.Clear(r, key)
 
-	// Deep links win; otherwise land on the first workspace's imports.
+	// Deep links win; otherwise land on the first workspace's dashboard.
 	if intended, _ := r.Session().Get("url.intended").(string); strings.TrimSpace(intended) != "" {
 		return auth.RedirectIntended("/")
 	}
-	user := r.User[models.User]()
-	if user != nil {
-		membership, err := model.Query[models.WorkspaceMember]().
-			WhereEq("user_id", user.ID).
-			OrderBy("id").
-			First(r)
-		if err == nil {
-			return web.RedirectRoute("workspaces.import-templates.index", "workspace", membership.WorkspaceID)
-		}
+	if home := workspaces.Home(r); home != nil {
+		return home
 	}
 
 	return web.Redirect("/")

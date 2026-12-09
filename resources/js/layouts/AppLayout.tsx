@@ -2,111 +2,132 @@ import { Head, Link, useForm, usePage } from '@inertiajs/react';
 import type { ReactNode } from 'react';
 
 import liquidaIcon from '../../images/liquida-icon.webp';
+import { LogOut } from '../components/icons';
 import type { WorkspaceProp } from '../types/domain';
 
 interface NavItem {
     label: string;
     href: string;
+    exact?: boolean;
 }
 
 interface AppLayoutProps {
     workspace: WorkspaceProp;
     title: string;
+    /** Hides the page heading when the page draws its own (the dashboard). */
+    hideTitle?: boolean;
     actions?: ReactNode;
     children: ReactNode;
 }
 
-export default function AppLayout({ workspace, title, actions, children }: AppLayoutProps) {
+function firstName(name: string): string {
+    return name.trim().split(/\s+/)[0] ?? name;
+}
+
+export default function AppLayout({ workspace, title, hideTitle = false, actions, children }: AppLayoutProps) {
     const page = usePage();
     const url = page.url.split('?')[0];
     const toast: unknown = (page.flash as Record<string, unknown> | undefined)?.toast;
-    const auth = (page.props as { auth?: { email: string } | null }).auth ?? null;
+    const auth = (page.props as { auth?: { name: string; email: string } | null }).auth ?? null;
     const logout = useForm({});
 
+    const home = `/workspaces/${workspace.id}`;
     const nav: NavItem[] = [
-        { label: 'Vendedores', href: `/workspaces/${workspace.id}/reps` },
-        { label: 'Planes de comisión', href: `/workspaces/${workspace.id}/plans` },
-        { label: 'Reglas de categoría', href: `/workspaces/${workspace.id}/category-rules` },
-        { label: 'Plantillas de importación', href: `/workspaces/${workspace.id}/import-templates` },
-        { label: 'Importaciones', href: `/workspaces/${workspace.id}/imports` },
-        { label: 'Períodos', href: `/workspaces/${workspace.id}/periods` },
+        { label: 'Inicio', href: home, exact: true },
+        { label: 'Períodos', href: `${home}/periods` },
+        { label: 'Vendedores', href: `${home}/reps` },
+        { label: 'Planes', href: `${home}/plans` },
+        { label: 'Reglas', href: `${home}/category-rules` },
+        { label: 'Importaciones', href: `${home}/imports` },
+        { label: 'Plantillas', href: `${home}/import-templates` },
     ];
 
     return (
         <>
             <Head title={`${title} · liquida.`} />
-            <div className="flex min-h-screen flex-col bg-gray-50 md:flex-row">
-                <aside className="flex shrink-0 flex-col gap-6 bg-gradient-to-b from-brand to-brand-mid px-5 py-6 text-[#07384d] md:w-64">
-                    <div>
-                        <div className="flex items-center gap-2.5">
+            <div className="min-h-screen bg-canvas sm:p-4 lg:p-6">
+                <div className="mx-auto flex min-h-screen w-full max-w-[1320px] flex-col bg-panel px-4 py-5 sm:min-h-[calc(100vh-2rem)] sm:rounded-[32px] sm:px-7 sm:py-6 lg:min-h-[calc(100vh-3rem)]">
+                    <header className="flex flex-wrap items-center justify-between gap-x-6 gap-y-4">
+                        <Link href={home} className="flex min-w-0 items-center gap-3">
                             <img
                                 src={liquidaIcon}
                                 alt=""
                                 aria-hidden="true"
-                                className="h-9 w-9 shrink-0 drop-shadow-sm"
+                                className="h-11 w-11 shrink-0 rounded-full bg-white object-contain p-1 shadow-sm"
                             />
-                            <p className="text-2xl font-extrabold tracking-tight text-ink">
-                                liquida<span className="text-white">.</span>
-                            </p>
-                        </div>
-                        <p className="mt-1.5 truncate text-sm font-medium" title={workspace.name}>
-                            {workspace.name}
-                        </p>
-                    </div>
+                            <div className="min-w-0">
+                                <p className="truncate text-xl font-medium tracking-tight text-ink sm:text-2xl">
+                                    {auth ? `Hola, ${firstName(auth.name)}` : 'liquida.'}
+                                </p>
+                                <p className="truncate text-xs text-gray-500" title={workspace.name}>
+                                    {workspace.name}
+                                </p>
+                            </div>
+                        </Link>
 
-                    <nav className="flex gap-2 overflow-x-auto md:flex-col md:overflow-visible">
-                        {nav.map((item) => {
-                            const active = url === item.href || url.startsWith(`${item.href}/`);
-                            return (
-                                <Link
-                                    key={item.href}
-                                    href={item.href}
-                                    className={`whitespace-nowrap rounded-full px-4 py-2 text-sm font-semibold transition ${
-                                        active ? 'bg-white text-ink shadow-sm' : 'text-[#07384d] hover:bg-white/40'
-                                    }`}
-                                >
-                                    {item.label}
-                                </Link>
-                            );
-                        })}
-                    </nav>
+                        <nav
+                            aria-label="Secciones"
+                            className="order-last -mx-1 flex w-full gap-1 overflow-x-auto px-1 lg:order-none lg:mx-0 lg:w-auto lg:px-0"
+                        >
+                            {nav.map((item) => {
+                                const active = item.exact
+                                    ? url === item.href
+                                    : url === item.href || url.startsWith(`${item.href}/`);
+                                return (
+                                    <Link
+                                        key={item.href}
+                                        href={item.href}
+                                        aria-current={active ? 'page' : undefined}
+                                        className={`whitespace-nowrap rounded-full px-4 py-2 text-sm transition ${
+                                            active
+                                                ? 'bg-brand font-semibold text-ink shadow-sm'
+                                                : 'font-medium text-gray-500 hover:bg-white hover:text-ink'
+                                        }`}
+                                    >
+                                        {item.label}
+                                    </Link>
+                                );
+                            })}
+                        </nav>
 
-                    <div className="mt-auto hidden rounded-2xl bg-white/25 p-4 md:block">
-                        <img src={liquidaIcon} alt="" aria-hidden="true" className="h-14 w-14 drop-shadow-sm" />
-                        <p className="mt-2.5 text-sm font-semibold">Cada centavo, comprobado.</p>
-                    </div>
-
-                    {auth ? (
-                        <div className="text-sm">
-                            <p className="truncate font-medium">{auth.email}</p>
+                        {auth ? (
                             <form
                                 onSubmit={(e) => {
                                     e.preventDefault();
                                     logout.post('/logout');
                                 }}
+                                className="flex items-center gap-2"
                             >
-                                <button type="submit" className="mt-1 font-semibold underline-offset-2 hover:underline">
-                                    Cerrar sesión
+                                <span className="hidden max-w-48 truncate rounded-full bg-white px-4 py-2.5 text-sm font-medium text-ink shadow-sm xl:inline">
+                                    {auth.email}
+                                </span>
+                                <button
+                                    type="submit"
+                                    title="Cerrar sesión"
+                                    aria-label="Cerrar sesión"
+                                    className="grid h-11 w-11 place-items-center rounded-full bg-white text-ink shadow-sm transition hover:bg-brand-tint"
+                                >
+                                    <LogOut className="h-[18px] w-[18px]" />
                                 </button>
                             </form>
-                        </div>
-                    ) : null}
-                </aside>
+                        ) : null}
+                    </header>
 
-                <main className="min-w-0 flex-1 px-4 py-6 sm:px-8">
-                    <div className="mx-auto flex w-full max-w-6xl flex-col gap-6">
-                        <div className="flex flex-wrap items-end justify-between gap-3">
-                            <h1 className="text-2xl font-bold tracking-tight text-ink">{title}</h1>
-                            {actions}
-                        </div>
+                    <main className="mt-6 flex w-full flex-1 flex-col gap-5">
+                        {!hideTitle && (
+                            <div className="flex flex-wrap items-end justify-between gap-3">
+                                <h1 className="text-2xl font-semibold tracking-tight text-ink">{title}</h1>
+                                {actions}
+                            </div>
+                        )}
 
                         {typeof toast === 'string' && (
-                            <div className="rounded-xl bg-ok-bg px-4 py-3 text-sm font-medium text-ok">{toast}</div>
+                            <div className="rounded-2xl bg-ok-bg px-4 py-3 text-sm font-medium text-ok">{toast}</div>
                         )}
 
                         {children}
-                    </div>
-                </main>
+                    </main>
+                </div>
             </div>
         </>
     );
