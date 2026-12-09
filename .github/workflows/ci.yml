@@ -1,0 +1,62 @@
+name: CI
+
+on:
+    pull_request:
+    push:
+        branches: [main]
+
+concurrency:
+    group: ci-${{ github.ref }}
+    cancel-in-progress: true
+
+permissions:
+    contents: read
+
+jobs:
+    go-lint:
+        name: Go lint (fmt, vet)
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  # Restores both the module cache and the build cache
+                  # (keyed on go.sum), so vet skips recompiling SQLite.
+                  cache-dependency-path: go.sum
+            - name: gofmt
+              run: |
+                  unformatted=$(gofmt -l .)
+                  if [ -n "$unformatted" ]; then
+                    echo "Run gofmt -w on:"; echo "$unformatted"; exit 1
+                  fi
+            - run: go vet ./...
+
+    go-test:
+        name: Go test
+        runs-on: ubuntu-latest
+        env:
+            # Same engine as production (ADR 0001); tests get in-memory databases.
+            DATABASE_URL: sqlite:storage/database.sqlite
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-go@v5
+              with:
+                  go-version-file: go.mod
+                  cache-dependency-path: go.sum
+            # vet already runs in go-lint; skip go test's built-in vet pass.
+            - run: go test -vet=off ./...
+
+    frontend:
+        name: Frontend (types, lint, build)
+        runs-on: ubuntu-latest
+        steps:
+            - uses: actions/checkout@v4
+            - uses: actions/setup-node@v4
+              with:
+                  node-version: 24
+                  cache: npm
+            - run: npm ci
+            - run: npm run types:check
+            - run: npm run check
+            - run: npm run build
