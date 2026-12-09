@@ -2,8 +2,8 @@
 //
 // New applications leave authentication routes to the app; Liquida
 // needs the login page so the authenticated import screens are
-// reachable in a browser. Registration and password resets are a
-// separate slice.
+// reachable in a browser. Sign-up lives in the registrations package; password
+// resets are a separate slice.
 package sessions
 
 import (
@@ -18,6 +18,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/workspaces"
+	"app/models"
 )
 
 // LoginForm is the sign-in form.
@@ -29,8 +30,11 @@ type LoginForm struct {
 
 func (f *LoginForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Email, rule.Required, rule.Email),
-		rule.Field(&f.Password, rule.Required),
+		rule.Field(&f.Email,
+			rule.Required.Message("Ingresá tu correo."),
+			rule.Email.Message("Ese correo no parece válido."),
+		),
+		rule.Field(&f.Password, rule.Required.Message("Ingresá tu contraseña.")),
 	)
 }
 
@@ -53,8 +57,15 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := auth.Attempt(r, form.Email, form.Password, form.Remember); err != nil {
+	user, err := auth.Validate[models.User](r, form.Email, form.Password)
+	if err != nil {
+		return web.Fail(err)
+	}
+	if user == nil {
 		_ = rate.Hit(r, key, limit)
+		return web.Invalid("email", "El correo o la contraseña no coinciden.")
+	}
+	if err := auth.Login(r, user, form.Remember); err != nil {
 		return web.Fail(err)
 	}
 	_ = rate.Clear(r, key)
