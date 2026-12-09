@@ -16,21 +16,9 @@ jobs:
     go:
         name: Go (vet, fmt, test)
         runs-on: ubuntu-latest
-        services:
-            postgres:
-                image: postgres:17-alpine
-                env:
-                    POSTGRES_PASSWORD: postgres
-                    POSTGRES_DB: laravel
-                ports:
-                    - 5432:5432
-                options: >-
-                    --health-cmd "pg_isready -U postgres"
-                    --health-interval 5s
-                    --health-timeout 5s
-                    --health-retries 10
         env:
-            DATABASE_URL: postgres://postgres:postgres@localhost:5432/laravel?sslmode=disable
+            # Same engine as production (ADR 0001); tests get in-memory databases.
+            DATABASE_URL: sqlite:storage/database.sqlite
         steps:
             - uses: actions/checkout@v4
             - uses: actions/setup-go@v5
