@@ -54,13 +54,13 @@ export default function RepForm({ form }: { form: InertiaFormProps<RepFormData> 
             </Field>
 
             <div className="flex items-end pb-1">
-                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-ink">
+                <label className="flex cursor-pointer items-center gap-2 text-sm font-medium text-fg">
                     <input
                         type="checkbox"
                         name="active"
                         checked={data.active}
                         onChange={(event) => setData('active', event.target.checked)}
-                        className="h-4 w-4 rounded border-gray-300 accent-brand-deep"
+                        className="h-4 w-4 rounded border-line accent-fg"
                     />
                     Vendedor activo
                 </label>

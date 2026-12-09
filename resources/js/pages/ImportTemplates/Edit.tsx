@@ -51,7 +51,7 @@ export default function Edit({ workspace, template, mapping, filters }: Props) {
             >
                 ← {template.name}
             </Link>
-            <p className="max-w-xl text-sm text-gray-500">
+            <p className="max-w-xl text-sm text-muted">
                 Los encabezados deben coincidir exactamente con los del archivo CSV. Editar la plantilla no altera
                 importaciones ya procesadas.
             </p>

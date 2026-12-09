@@ -118,7 +118,7 @@ export default function Show({
     return (
         <>
             <Head title="Tu liquidación · liquida." />
-            <div className="min-h-screen bg-gray-50">
+            <div className="min-h-screen bg-base">
                 <div className="mx-auto flex w-full max-w-4xl flex-col gap-6 px-4 py-6 sm:px-6">
                     <header className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-2.5">
@@ -128,11 +128,11 @@ export default function Show({
                                 aria-hidden="true"
                                 className="h-8 w-8 shrink-0 drop-shadow-sm"
                             />
-                            <p className="text-2xl font-extrabold tracking-tight text-ink">
-                                liquida<span className="text-brand-deep">.</span>
+                            <p className="text-2xl font-extrabold tracking-tight text-fg">
+                                liquida<span className="text-fg">.</span>
                             </p>
                         </div>
-                        <p className="truncate text-sm font-medium text-gray-600" title={workspaceName}>
+                        <p className="truncate text-sm font-medium text-muted" title={workspaceName}>
                             {workspaceName}
                         </p>
                     </header>
@@ -145,8 +145,8 @@ export default function Show({
                             className="h-16 w-16 shrink-0 object-contain"
                         />
                         <div>
-                            <h1 className="text-2xl font-bold tracking-tight text-ink">¡Hola, {firstName(repName)}!</h1>
-                            <p className="mt-1 text-sm text-gray-600">
+                            <h1 className="text-2xl font-bold tracking-tight text-fg">¡Hola, {firstName(repName)}!</h1>
+                            <p className="mt-1 text-sm text-muted">
                                 Acá está tu liquidación, verificada al centavo. Cada número sale de tus movimientos:
                                 abrilo en el detalle de auditoría y comprobalo línea por línea.
                             </p>
@@ -163,7 +163,7 @@ export default function Show({
 
                     {history.length > 0 ? <HistoryCard history={history} /> : null}
 
-                    <p className="text-center text-xs text-gray-400">
+                    <p className="text-center text-xs text-subtle">
                         Este enlace es personal e intransferible. Si lo compartís, cualquiera que lo tenga puede ver tu
                         liquidación.
                     </p>
@@ -190,7 +190,7 @@ function StatementCard({ statement }: { statement: PortalStatementProp }) {
     const closed = statement.period_status === 'closed';
     return (
         <section className="overflow-hidden ds-card">
-            <div className="bg-gradient-to-br from-brand-mid to-brand-deep px-6 py-6 text-white">
+            <div className="px-6 py-6 text-white" style={{ background: 'var(--ds-gloss-dark)' }}>
                 <div className="flex flex-wrap items-center justify-between gap-2">
                     <p className="text-sm font-medium text-white/85">
                         {closed ? 'Tu liquidación de' : 'A pagar hasta ahora ·'} {statement.period_label}
@@ -232,13 +232,13 @@ function StatementCard({ statement }: { statement: PortalStatementProp }) {
 
             {statement.groups.length > 0 ? (
                 <div className="overflow-x-auto px-6 py-5">
-                    <h2 className="text-sm font-semibold text-ink">De dónde sale</h2>
-                    <p className="mt-0.5 text-xs text-gray-500">
+                    <h2 className="text-sm font-semibold text-fg">De dónde sale</h2>
+                    <p className="mt-0.5 text-xs text-muted">
                         Subtotales por categoría y método de pago · {statement.iva_label}
                     </p>
                     <table className="mt-3 w-full min-w-[560px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-100 text-xs tracking-wide text-gray-400 uppercase">
+                            <tr className="border-b border-line text-xs tracking-wide text-subtle uppercase">
                                 <th className="py-2 pr-3 font-medium">Categoría</th>
                                 <th className="py-2 pr-3 font-medium">Método de pago</th>
                                 <th className="py-2 pr-3 text-right font-medium">Movimientos</th>
@@ -250,17 +250,15 @@ function StatementCard({ statement }: { statement: PortalStatementProp }) {
                             {statement.groups.map((group) => (
                                 <tr
                                     key={`${group.category}-${group.payment_method}`}
-                                    className="border-b border-gray-50 last:border-0"
+                                    className="border-b border-base last:border-0"
                                 >
-                                    <td className="py-2 pr-3 font-medium text-ink">{group.category}</td>
-                                    <td className="py-2 pr-3 text-gray-600">{group.payment_method || '—'}</td>
-                                    <td className="py-2 pr-3 text-right tabular-nums text-gray-600">
-                                        {group.line_count}
-                                    </td>
-                                    <td className="py-2 pr-3 text-right tabular-nums text-gray-600">
+                                    <td className="py-2 pr-3 font-medium text-fg">{group.category}</td>
+                                    <td className="py-2 pr-3 text-muted">{group.payment_method || '—'}</td>
+                                    <td className="py-2 pr-3 text-right tabular-nums text-muted">{group.line_count}</td>
+                                    <td className="py-2 pr-3 text-right tabular-nums text-muted">
                                         {formatCents(group.gross_cents)}
                                     </td>
-                                    <td className="py-2 text-right font-medium tabular-nums text-ink">
+                                    <td className="py-2 text-right font-medium tabular-nums text-fg">
                                         {formatCents(group.commission_cents)}
                                     </td>
                                 </tr>
@@ -271,16 +269,16 @@ function StatementCard({ statement }: { statement: PortalStatementProp }) {
             ) : null}
 
             {statement.adjustments.length > 0 ? (
-                <div className="border-t border-gray-100 px-6 py-5">
-                    <h2 className="text-sm font-semibold text-ink">Ajustes</h2>
+                <div className="border-t border-line px-6 py-5">
+                    <h2 className="text-sm font-semibold text-fg">Ajustes</h2>
                     <ul className="mt-3 flex flex-col gap-2">
                         {statement.adjustments.map((adjustment) => (
                             <li
                                 key={`${adjustment.reason}-${adjustment.amount_cents}`}
-                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-gray-50 px-3 py-2 text-sm"
+                                className="flex flex-wrap items-center justify-between gap-2 rounded-lg bg-base px-3 py-2 text-sm"
                             >
-                                <span className="text-gray-700">{adjustment.reason}</span>
-                                <span className="font-medium tabular-nums text-ink">
+                                <span className="text-fg">{adjustment.reason}</span>
+                                <span className="font-medium tabular-nums text-fg">
                                     {formatCents(adjustment.amount_cents)}
                                 </span>
                             </li>
@@ -297,12 +295,12 @@ function PacingCard({ pacing }: { pacing: PortalPacingProp }) {
     return (
         <section className="ds-card p-6">
             <div className="flex flex-wrap items-center justify-between gap-2">
-                <h2 className="text-base font-semibold text-ink">Ritmo del mes</h2>
+                <h2 className="text-base font-semibold text-fg">Ritmo del mes</h2>
                 <StatusPill tone="neutral">
                     hasta el día {pacing.through_day} de {pacing.days_in_month}
                 </StatusPill>
             </div>
-            <p className="mt-2 text-sm text-gray-600">
+            <p className="mt-2 text-sm text-muted">
                 Comparado contra los primeros {pacing.through_day} días de {previousLabel ?? 'tu período anterior'}: la
                 comparación es día contra día, sin mezclar meses completos. La proyección estima el cierre si el ritmo
                 sigue igual.
@@ -311,7 +309,7 @@ function PacingCard({ pacing }: { pacing: PortalPacingProp }) {
             <div className="mt-4 overflow-x-auto">
                 <table className="w-full min-w-[560px] text-left text-sm">
                     <thead>
-                        <tr className="border-b border-gray-100 text-xs tracking-wide text-gray-400 uppercase">
+                        <tr className="border-b border-line text-xs tracking-wide text-subtle uppercase">
                             <th className="py-2 pr-3 font-medium" />
                             <th className="py-2 pr-3 text-right font-medium">Este mes</th>
                             <th className="py-2 pr-3 text-right font-medium">Mes anterior</th>
@@ -320,40 +318,40 @@ function PacingCard({ pacing }: { pacing: PortalPacingProp }) {
                         </tr>
                     </thead>
                     <tbody>
-                        <tr className="border-b border-gray-50">
-                            <td className="py-2 pr-3 font-medium text-ink">Ventas</td>
+                        <tr className="border-b border-base">
+                            <td className="py-2 pr-3 font-medium text-fg">Ventas</td>
                             <td className="py-2 pr-3 text-right tabular-nums">
                                 {formatCents(pacing.current_gross_cents)}
                             </td>
-                            <td className="py-2 pr-3 text-right tabular-nums text-gray-600">
+                            <td className="py-2 pr-3 text-right tabular-nums text-muted">
                                 {formatCents(pacing.previous_gross_cents)}
                             </td>
-                            <td className="py-2 pr-3 text-right font-medium tabular-nums text-ink">
+                            <td className="py-2 pr-3 text-right font-medium tabular-nums text-fg">
                                 {formatChangeBps(pacing.gross_change_bps)}
                             </td>
-                            <td className="py-2 text-right font-medium tabular-nums text-ink">
+                            <td className="py-2 text-right font-medium tabular-nums text-fg">
                                 {formatCents(pacing.projected_gross_cents)}
                             </td>
                         </tr>
                         <tr>
-                            <td className="py-2 pr-3 font-medium text-ink">Comisión</td>
+                            <td className="py-2 pr-3 font-medium text-fg">Comisión</td>
                             <td className="py-2 pr-3 text-right tabular-nums">
                                 {formatCents(pacing.current_commission_cents)}
                             </td>
-                            <td className="py-2 pr-3 text-right tabular-nums text-gray-600">
+                            <td className="py-2 pr-3 text-right tabular-nums text-muted">
                                 {formatCents(pacing.previous_commission_cents)}
                             </td>
-                            <td className="py-2 pr-3 text-right font-medium tabular-nums text-ink">
+                            <td className="py-2 pr-3 text-right font-medium tabular-nums text-fg">
                                 {formatChangeBps(pacing.commission_change_bps)}
                             </td>
-                            <td className="py-2 text-right font-medium tabular-nums text-ink">
+                            <td className="py-2 text-right font-medium tabular-nums text-fg">
                                 {formatCents(pacing.projected_commission_cents)}
                             </td>
                         </tr>
                     </tbody>
                 </table>
             </div>
-            <p className="mt-3 text-xs text-gray-500">
+            <p className="mt-3 text-xs text-muted">
                 Proyección de cierre: comisión del mes × {pacing.days_in_month} ÷ {pacing.through_day}. Es una
                 estimación al ritmo actual, no un monto confirmado.
             </p>
@@ -364,13 +362,13 @@ function PacingCard({ pacing }: { pacing: PortalPacingProp }) {
 function HistoryCard({ history }: { history: PortalHistoryProp[] }) {
     return (
         <section className="ds-card p-6">
-            <h2 className="text-base font-semibold text-ink">Liquidaciones anteriores</h2>
-            <ul className="mt-3 flex flex-col divide-y divide-gray-100">
+            <h2 className="text-base font-semibold text-fg">Liquidaciones anteriores</h2>
+            <ul className="mt-3 flex flex-col divide-y divide-line">
                 {history.map((item) => (
                     <li key={item.statement_id} className="flex flex-wrap items-center justify-between gap-3 py-3">
                         <div>
-                            <p className="text-sm font-medium capitalize text-ink">{item.period_label}</p>
-                            <p className="text-sm tabular-nums text-gray-600">{formatCents(item.net_payout_cents)}</p>
+                            <p className="text-sm font-medium capitalize text-fg">{item.period_label}</p>
+                            <p className="text-sm tabular-nums text-muted">{formatCents(item.net_payout_cents)}</p>
                         </div>
                         <div className="flex gap-2">
                             <a href={item.pdf_url} className={secondaryButtonClass}>

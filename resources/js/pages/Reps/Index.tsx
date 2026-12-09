@@ -71,7 +71,7 @@ export default function Index({ workspace, reps, canWrite }: Props) {
                 <div className="overflow-x-auto ds-card">
                     <table className="w-full min-w-[720px] text-left text-sm">
                         <thead>
-                            <tr className="border-b border-gray-200 bg-gray-50 text-xs tracking-wide text-gray-600 uppercase">
+                            <tr className="border-b border-line bg-base text-xs tracking-wide text-muted uppercase">
                                 <th className="px-4 py-3 font-semibold">Código</th>
                                 <th className="px-4 py-3 font-semibold">Nombre</th>
                                 <th className="px-4 py-3 font-semibold">Correo</th>
@@ -82,10 +82,10 @@ export default function Index({ workspace, reps, canWrite }: Props) {
                         </thead>
                         <tbody>
                             {reps.map((rep) => (
-                                <tr key={rep.id} className="border-b border-gray-100 last:border-0">
-                                    <td className="px-4 py-3 font-mono text-ink">{rep.code}</td>
-                                    <td className="px-4 py-3 font-medium text-ink">{rep.name}</td>
-                                    <td className="px-4 py-3 text-gray-600">{rep.email ?? '—'}</td>
+                                <tr key={rep.id} className="border-b border-line last:border-0">
+                                    <td className="px-4 py-3 font-mono text-fg">{rep.code}</td>
+                                    <td className="px-4 py-3 font-medium text-fg">{rep.name}</td>
+                                    <td className="px-4 py-3 text-muted">{rep.email ?? '—'}</td>
                                     <td className="px-4 py-3">
                                         <StatusPill tone={rep.active ? 'ok' : 'neutral'}>
                                             {rep.active ? 'Activo' : 'Inactivo'}
@@ -95,7 +95,7 @@ export default function Index({ workspace, reps, canWrite }: Props) {
                                         <button
                                             type="button"
                                             onClick={() => copyPortalLink(rep)}
-                                            className="inline-flex max-w-56 items-center gap-1 truncate text-brand-deep underline-offset-2 hover:underline"
+                                            className="inline-flex max-w-56 items-center gap-1 truncate text-fg underline-offset-2 hover:underline"
                                             title={rep.portal_url}
                                         >
                                             {copiedId === rep.id ? '¡Copiado!' : 'Copiar enlace'}

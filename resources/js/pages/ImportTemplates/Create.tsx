@@ -166,7 +166,7 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                         Ver vista previa
                     </button>
                 </form>
-                <p className="mt-2 text-xs text-gray-500">
+                <p className="mt-2 text-xs text-muted">
                     Acepta CSV con separador coma o punto y coma, montos 1.234,56 y 1,234.56.
                 </p>
             </section>
@@ -175,13 +175,12 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                 <>
                     <section className="mt-6 ds-card p-6">
                         <h2 className="font-semibold text-fg">
-                            2. Mapeá las columnas{' '}
-                            <span className="font-normal text-gray-500">({preview.file_name})</span>
+                            2. Mapeá las columnas <span className="font-normal text-muted">({preview.file_name})</span>
                         </h2>
                         <div className="mt-4 overflow-x-auto">
                             <table className="w-full text-left text-sm">
                                 <thead>
-                                    <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                                    <tr className="border-b border-line text-xs uppercase tracking-wide text-subtle">
                                         {preview.headers.map((header, i) => (
                                             <th key={i} className="px-3 py-2 font-medium">
                                                 {header}
@@ -191,9 +190,9 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
                                 </thead>
                                 <tbody>
                                     {preview.rows.map((row, i) => (
-                                        <tr key={i} className="border-b border-gray-50">
+                                        <tr key={i} className="border-b border-base">
                                             {preview.headers.map((_, j) => (
-                                                <td key={j} className="whitespace-nowrap px-3 py-2 text-gray-600">
+                                                <td key={j} className="whitespace-nowrap px-3 py-2 text-muted">
                                                     {row[j] ?? ''}
                                                 </td>
                                             ))}

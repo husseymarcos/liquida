@@ -195,8 +195,8 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
             <section className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                     <div>
-                        <h2 className="text-base font-semibold text-ink">Tasas por método o categoría</h2>
-                        <p className="text-sm text-gray-500">
+                        <h2 className="text-base font-semibold text-fg">Tasas por método o categoría</h2>
+                        <p className="text-sm text-muted">
                             Tasas específicas: gana la que combina método y categoría; después categoría; después
                             método.
                         </p>
@@ -207,7 +207,7 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
                 </div>
 
                 {data.rate_rules.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm text-gray-500">
+                    <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
                         Sin tasas específicas: todo se calcula con la tasa predeterminada.
                     </p>
                 )}
@@ -215,7 +215,7 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
                 {data.rate_rules.map((rateRule, index) => (
                     <div
                         key={index}
-                        className="grid items-start gap-3 rounded-xl border border-gray-200 p-4 sm:grid-cols-[1fr_1fr_120px_120px_auto]"
+                        className="grid items-start gap-3 rounded-xl border border-line p-4 sm:grid-cols-[1fr_1fr_120px_120px_auto]"
                     >
                         <Field
                             label="Método de pago"
@@ -299,10 +299,8 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
             <section className="flex flex-col gap-3">
                 <div className="flex items-center justify-between">
                     <div>
-                        <h2 className="text-base font-semibold text-ink">Promociones</h2>
-                        <p className="text-sm text-gray-500">
-                            Extras de tasa por método o categoría durante un período.
-                        </p>
+                        <h2 className="text-base font-semibold text-fg">Promociones</h2>
+                        <p className="text-sm text-muted">Extras de tasa por método o categoría durante un período.</p>
                     </div>
                     <button type="button" onClick={addPromo} className={secondaryButtonClass}>
                         Agregar promoción
@@ -310,7 +308,7 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
                 </div>
 
                 {data.promos.length === 0 && (
-                    <p className="rounded-xl border border-dashed border-gray-300 px-4 py-3 text-sm text-gray-500">
+                    <p className="rounded-xl border border-dashed border-line px-4 py-3 text-sm text-muted">
                         Sin promociones activas en este plan.
                     </p>
                 )}
@@ -318,7 +316,7 @@ export default function PlanForm({ form, reps }: PlanFormProps) {
                 {data.promos.map((promo, index) => (
                     <div
                         key={index}
-                        className="grid items-start gap-3 rounded-xl border border-gray-200 p-4 sm:grid-cols-[1fr_1fr_110px_150px_150px_auto]"
+                        className="grid items-start gap-3 rounded-xl border border-line p-4 sm:grid-cols-[1fr_1fr_110px_150px_150px_auto]"
                     >
                         <Field
                             label="Método de pago"

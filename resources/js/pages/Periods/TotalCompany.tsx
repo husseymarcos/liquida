@@ -29,12 +29,12 @@ export default function TotalCompany({ workspace, period, sections }: Props) {
         >
             <Link
                 href={`/workspaces/${workspace.id}/periods/${period.id}`}
-                className="text-sm font-medium text-brand-deep hover:underline"
+                className="text-sm font-medium text-fg hover:underline"
             >
                 ← Período {period.year_month} ({PERIOD_STATUS_LABELS[period.status]})
             </Link>
 
-            <p className="max-w-3xl text-sm text-gray-600">
+            <p className="max-w-3xl text-sm text-muted">
                 Resumen por vendedor según el tratamiento de IVA de su plan. Cada grupo muestra su propio subtotal: los
                 montos con IVA incluido y los montos netos de IVA nunca se suman en un mismo total, para que el número
                 que pagás sea siempre comparable.
@@ -48,14 +48,14 @@ export default function TotalCompany({ workspace, period, sections }: Props) {
                 sections.map((section) => (
                     <section key={section.iva_mode} className="ds-card p-6">
                         <div className="flex flex-wrap items-baseline justify-between gap-2">
-                            <h2 className="text-base font-semibold text-ink">{section.label}</h2>
-                            <p className="text-xs text-gray-400">{section.rep_count} vendedor(es)</p>
+                            <h2 className="text-base font-semibold text-fg">{section.label}</h2>
+                            <p className="text-xs text-subtle">{section.rep_count} vendedor(es)</p>
                         </div>
-                        <p className="mt-1 text-sm text-gray-500">{section.note}</p>
+                        <p className="mt-1 text-sm text-muted">{section.note}</p>
                         <div className="mt-4 overflow-x-auto">
                             <table className="w-full min-w-[640px] text-left text-sm">
                                 <thead>
-                                    <tr className="border-b border-gray-100 text-xs uppercase tracking-wide text-gray-400">
+                                    <tr className="border-b border-line text-xs uppercase tracking-wide text-subtle">
                                         <th className="py-2 pr-3 font-medium">Vendedor</th>
                                         <th className="py-2 pr-3 text-right font-medium">Volumen bruto</th>
                                         <th className="py-2 pr-3 text-right font-medium">Comisión</th>
@@ -66,12 +66,10 @@ export default function TotalCompany({ workspace, period, sections }: Props) {
                                 </thead>
                                 <tbody>
                                     {section.rows.map((row) => (
-                                        <tr key={row.statement_id} className="border-b border-gray-50">
-                                            <td className="py-2 pr-3 font-medium text-ink">
+                                        <tr key={row.statement_id} className="border-b border-base">
+                                            <td className="py-2 pr-3 font-medium text-fg">
                                                 {row.rep_name}{' '}
-                                                <span className="font-mono text-xs text-gray-500">
-                                                    ({row.rep_code})
-                                                </span>
+                                                <span className="font-mono text-xs text-muted">({row.rep_code})</span>
                                             </td>
                                             <td className="py-2 pr-3 text-right font-mono">
                                                 {formatCents(row.gross_volume_cents)}
@@ -103,7 +101,7 @@ export default function TotalCompany({ workspace, period, sections }: Props) {
                                     ))}
                                 </tbody>
                                 <tfoot>
-                                    <tr className="bg-gray-50 font-semibold text-ink">
+                                    <tr className="bg-base font-semibold text-fg">
                                         <td className="py-2 pr-3">Subtotal {section.label}</td>
                                         <td className="py-2 pr-3 text-right font-mono">
                                             {formatCents(section.gross_volume_cents)}

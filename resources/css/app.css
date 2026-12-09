@@ -19,29 +19,10 @@
     --color-subtle: #a1a1aa;
     --color-accent: #5bdcf0;
 
-    /* Older names the app screens still use, pointed at the design system's neutrals. */
-    --color-brand: #5bdcf0;
-    --color-brand-mid: #3f3f46;
-    --color-brand-deep: #09090b;
-    --color-brand-tint: #f4f4f5;
-    --color-ink: #09090b;
-    --color-canvas: #f4f4f5;
-    --color-panel: #f4f4f5;
+    /* Status tones for text and fills, matching the design system's badge tones. */
     --color-alert: #f0555a;
     --color-ok: #14684a;
     --color-ok-bg: #e3f6ec;
     --color-warn: #8a5a06;
     --color-warn-bg: #fdf2dc;
-
-    /* Gray is zinc, the design system's neutral, so every screen shares one gray. */
-    --color-gray-50: #fafafa;
-    --color-gray-100: #f4f4f5;
-    --color-gray-200: #e4e4e7;
-    --color-gray-300: #d4d4d8;
-    --color-gray-400: #a1a1aa;
-    --color-gray-500: #71717a;
-    --color-gray-600: #52525b;
-    --color-gray-700: #3f3f46;
-    --color-gray-800: #27272a;
-    --color-gray-900: #18181b;
 }
