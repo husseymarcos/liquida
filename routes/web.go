@@ -20,6 +20,7 @@ import (
 	"app/handlers/sessions"
 	"app/handlers/statements"
 	"app/handlers/welcome"
+	"app/handlers/workspaces"
 )
 
 func Web(route *routing.Router, cfg *config.Config) {
@@ -41,6 +42,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 
 	signedIn := route.Middleware(auth.Authenticate{})
 	signedIn.Post("/logout", sessions.Destroy)
+	signedIn.Get("/workspaces/{workspace}", workspaces.Show).Name("workspaces.show")
 
 	// Preview lives outside the templates resource so its path cannot
 	// be captured by the {import_template} show parameter.
