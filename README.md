@@ -16,7 +16,7 @@
 SMBs with commission-based sales teams sit in a gap between brittle spreadsheets and **$1,000+/mo enterprise tools** (QuotaPath, CaptivateIQ, Spiff). Every month-end, an owner or admin loses 1–2 days cleaning CSVs, reconciling missing transfers, applying rate changes without breaking prior months, and answering reps asking *"¿de dónde salió este número?"*.
 
 **Liquida** turns raw sales & transfer exports into verified commission statements:
-- **Saved importers**: map CSV/Excel columns once per workspace and reuse the template every period.
+- **Saved importers**: map CSV/TSV export columns (including exports from Excel) once per workspace and reuse the template every period.
 - **Effective-dated plans**: rates by method or category, splits (*reparto*), IVA mode, promos, and manual adjustments. Each month always uses the plan that was active in that month.
 - **Categorization & Unclassified Inbox**: exact and pattern rules, plus an inbox where you tag any unmatched item before close.
 - **Pre-close reconciliation**: date-coverage and missing-data warnings, and a hard **balance invariant**. If the numbers don't reconcile to the cent, Liquida won't publish.
