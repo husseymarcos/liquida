@@ -1,0 +1,14 @@
+.git
+.github
+node_modules
+public/build
+public/hot
+bootstrap/ssr
+storage/database.sqlite*
+storage/framework/air
+storage/framework/air-queue
+storage/logs/*
+.env
+.env.deploy
+/liquida
+/app

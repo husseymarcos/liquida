@@ -1,0 +1,58 @@
+# Kamal 2 deploy for Liquida on bulbasaur (coexists with Knowable behind the
+# shared kamal-proxy: routing is by Host header, TLS is per-host).
+# The domain defaults to liquida.co; override with LIQUIDA_DOMAIN in .env.deploy.
+service: liquida
+image: husseymarcos/liquida
+
+servers:
+  web:
+    - 100.95.17.80
+  worker:
+    cmd: ./liquida queue:work --concurrency=2
+    hosts:
+      - 100.95.17.80
+  scheduler:
+    cmd: ./liquida schedule:work
+    hosts:
+      - 100.95.17.80
+
+proxy:
+  ssl: true
+  hosts:
+    - <%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.co") %>
+    - www.<%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.co") %>
+  healthcheck:
+    path: /up
+
+registry:
+  server: ghcr.io
+  username: husseymarcos
+  password:
+    - GHCR_TOKEN
+
+builder:
+  arch: amd64
+
+env:
+  clear:
+    APP_ENV: production
+    APP_DEBUG: "false"
+    APP_URL: https://<%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.co") %>
+    SERVER_HOST: 0.0.0.0
+    SERVER_PORT: "8000"
+    DATABASE_URL: sqlite:/app/storage/database.sqlite
+    SESSION_DRIVER: database
+    CACHE_STORE: database
+    QUEUE_CONNECTION: database
+    INERTIA_SSR: "false"
+    LOG_LEVEL: info
+  secret:
+    - APP_KEY
+
+volumes:
+  - "liquida_storage:/app/storage"
+
+aliases:
+  shell: app exec --interactive --reuse "sh"
+  logs: app logs --follow
+  migrate: app exec --reuse "./liquida migrate --force"
