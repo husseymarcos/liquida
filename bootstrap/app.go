@@ -30,6 +30,9 @@ func Options() laravel.Options {
 			Health:   "/up",
 		},
 		Middleware: func(m *laravel.Middleware, cfg *config.Config) {
+			// Kamal's proxy terminates TLS and calls the app directly.
+			m.Proxies = []string{"*"}
+
 			m.Web.Append(auth.Session[models.User]{})
 
 			m.Web.Append(inertia.Middleware{

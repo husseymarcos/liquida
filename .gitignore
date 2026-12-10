@@ -5,6 +5,8 @@
 /public/hot
 /bootstrap/ssr
 .env
+.env.deploy
+/liquida
 /storage/framework/air
 /storage/framework/air-queue
 /storage/database.sqlite*
