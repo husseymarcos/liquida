@@ -1,8 +1,6 @@
 package shared
 
 import (
-	"net/http"
-
 	"go.laravel.com/model"
 	"go.laravel.com/web"
 
@@ -24,8 +22,4 @@ func Prop(workspace models.Workspace) WorkspaceProp {
 // A missing workspace fails with a 404.
 func Workspace(r *web.Request) (models.Workspace, error) {
 	return model.FromRoute[models.Workspace](r, "workspace")
-}
-
-func NotFound() *web.Response {
-	return web.Abort(http.StatusNotFound)
 }

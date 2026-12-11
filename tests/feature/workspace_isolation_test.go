@@ -1,6 +1,8 @@
 package feature_test
 
 import (
+	"fmt"
+	"net/url"
 	"testing"
 
 	"go.laravel.com/auth"
@@ -234,5 +236,71 @@ func TestPeriodAndPlanUniquenessWithinWorkspace(t *testing.T) {
 	dupStatement := models.Statement{WorkspaceID: own.workspace.ID, PeriodID: own.period.ID, RepID: own.rep.ID, IvaMode: models.IvaNone, Status: models.StatementDraft}
 	if err := model.Create(ctx, &dupStatement); err == nil {
 		t.Error("duplicate statement for same period and rep allowed")
+	}
+}
+
+// TestEveryRouteModelIsScopedToItsWorkspace asks for each of another
+// workspace's route models under the signed-in owner's own workspace:
+// each one must be a 404, like a row that does not exist.
+func TestEveryRouteModelIsScopedToItsWorkspace(t *testing.T) {
+	client := tests.New(t)
+	own := buildTenantGraph(t, client)
+	other := buildTenantGraph(t, client)
+
+	ws := func(format string, args ...any) string {
+		return fmt.Sprintf("/workspaces/%d", own.workspace.ID) + fmt.Sprintf(format, args...)
+	}
+	ownPeriod := own.period.ID
+	empty := url.Values{}
+
+	gets := []string{
+		ws("/periods/%d", other.period.ID),
+		ws("/periods/%d/total-company", other.period.ID),
+		ws("/periods/%d/total-company.pdf", other.period.ID),
+		ws("/periods/%d/statements/%d/audit.csv", ownPeriod, other.statement.ID),
+		ws("/periods/%d/statements/%d/statement.pdf", ownPeriod, other.statement.ID),
+		ws("/reps/%d/edit", other.rep.ID),
+		ws("/plans/%d/edit", other.plan.ID),
+		ws("/category-rules/%d/edit", other.rule.ID),
+		ws("/import-templates/%d", other.template.ID),
+		ws("/import-templates/%d/edit", other.template.ID),
+		ws("/imports/%d", other.imp.ID),
+	}
+	for _, path := range gets {
+		client.ActingAs(&own.owner).Get(path).AssertNotFound()
+	}
+
+	posts := []string{
+		ws("/periods/%d/calculate", other.period.ID),
+		ws("/periods/%d/close", other.period.ID),
+		ws("/periods/%d/adjustments", other.period.ID),
+		ws("/periods/%d/statements/%d/render-pdf", ownPeriod, other.statement.ID),
+		ws("/reps/%d/rotate-portal-token", other.rep.ID),
+		ws("/import-templates/%d/imports", other.template.ID),
+	}
+	for _, path := range posts {
+		client.ActingAs(&own.owner).Post(path, empty).AssertNotFound()
+	}
+
+	puts := []string{
+		ws("/reps/%d", other.rep.ID),
+		ws("/plans/%d", other.plan.ID),
+		ws("/category-rules/%d", other.rule.ID),
+		ws("/import-templates/%d", other.template.ID),
+	}
+	for _, path := range puts {
+		client.ActingAs(&own.owner).Put(path, empty).AssertNotFound()
+	}
+
+	deletes := []string{
+		ws("/periods/%d", other.period.ID),
+		ws("/periods/%d/adjustments/%d", ownPeriod, other.adjustment.ID),
+		ws("/reps/%d", other.rep.ID),
+		ws("/plans/%d", other.plan.ID),
+		ws("/category-rules/%d", other.rule.ID),
+		ws("/import-templates/%d", other.template.ID),
+	}
+	for _, path := range deletes {
+		client.ActingAs(&own.owner).Delete(path).AssertNotFound()
 	}
 }

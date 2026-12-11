@@ -68,12 +68,9 @@ func (PlanForm) Authorize(r *web.Request) error {
 		return auth.Authorize(r, models.CreateCommissionPlan(workspace.ID))
 	}
 
-	plan, err := model.FromRoute[models.CommissionPlan](r, "plan")
+	plan, err := shared.InWorkspace[models.CommissionPlan](r, workspace, "plan")
 	if err != nil {
 		return err
-	}
-	if plan.WorkspaceID != workspace.ID {
-		return auth.DenyAsNotFound()
 	}
 
 	return auth.Authorize(r, models.UpdateCommissionPlan(&plan))
@@ -171,23 +168,6 @@ func repOptions(r *web.Request, workspaceID int64) ([]repOption, error) {
 	}
 
 	return options, nil
-}
-
-func workspaceAndPlan(r *web.Request) (models.Workspace, models.CommissionPlan, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.CommissionPlan{}, web.Fail(err)
-	}
-
-	plan, err := model.FromRoute[models.CommissionPlan](r, "plan")
-	if err != nil {
-		return workspace, plan, web.Fail(err)
-	}
-	if plan.WorkspaceID != workspace.ID {
-		return workspace, plan, shared.NotFound()
-	}
-
-	return workspace, plan, nil
 }
 
 // checkPlanSemantics covers the rules field rules cannot express:
@@ -367,7 +347,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	workspace, plan, resp := workspaceAndPlan(r)
+	workspace, plan, resp := shared.WorkspaceAnd[models.CommissionPlan](r, "plan")
 	if resp != nil {
 		return resp
 	}
@@ -401,7 +381,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	workspace, plan, resp := workspaceAndPlan(r)
+	workspace, plan, resp := shared.WorkspaceAnd[models.CommissionPlan](r, "plan")
 	if resp != nil {
 		return resp
 	}
@@ -422,7 +402,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, plan, resp := workspaceAndPlan(r)
+	workspace, plan, resp := shared.WorkspaceAnd[models.CommissionPlan](r, "plan")
 	if resp != nil {
 		return resp
 	}

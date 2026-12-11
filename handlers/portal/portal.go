@@ -19,6 +19,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
+	"app/handlers/shared"
 	"app/models"
 )
 
@@ -132,27 +133,6 @@ func toStatementProp(token string, stmt *actions.PortalStatement) *statementProp
 	}
 }
 
-func fileStem(repCode, yearMonth string) string {
-	return sanitize(repCode) + "-" + yearMonth
-}
-
-func sanitize(value string) string {
-	var out strings.Builder
-	for _, r := range value {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
-			out.WriteRune(r)
-		default:
-			out.WriteByte('-')
-		}
-	}
-	stem := strings.Trim(out.String(), "-")
-	if stem == "" {
-		return "vendedor"
-	}
-	return stem
-}
-
 // Show renders the rep's portal page.
 func Show(r *web.Request) *web.Response {
 	rep, resp := resolveRep(r)
@@ -211,7 +191,7 @@ func AuditCSV(r *web.Request) *web.Response {
 		return noStore(web.Fail(err))
 	}
 
-	name := fmt.Sprintf("auditoria-%s.csv", fileStem(report.Rep.Code, report.Period.YearMonth))
+	name := fmt.Sprintf("auditoria-%s.csv", shared.FileStem(report.Rep.Code, report.Period.YearMonth))
 	return noStore(web.Attachment(name, bytes.NewReader(data)))
 }
 
@@ -234,7 +214,7 @@ func ShowPDF(r *web.Request) *web.Response {
 		return noStore(web.Fail(err))
 	}
 
-	name := fmt.Sprintf("liquidacion-%s.pdf", fileStem(report.Rep.Code, report.Period.YearMonth))
+	name := fmt.Sprintf("liquidacion-%s.pdf", shared.FileStem(report.Rep.Code, report.Period.YearMonth))
 
 	if stmt.PdfPath != nil && strings.TrimSpace(*stmt.PdfPath) != "" {
 		exists, err := storage.Exists(r, *stmt.PdfPath)

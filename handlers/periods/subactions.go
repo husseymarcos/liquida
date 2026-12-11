@@ -17,13 +17,14 @@ import (
 
 	"app/actions"
 	"app/handlers/importshared"
+	"app/handlers/shared"
 	"app/jobs"
 	"app/models"
 )
 
 // Calculate queues the period calculation job.
 func Calculate(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -44,7 +45,7 @@ func Calculate(r *web.Request) *web.Response {
 
 // Close freezes the calculated statements after the hard checks pass.
 func Close(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -86,7 +87,7 @@ func (f *AttachImportForm) Rules() validation.Rules {
 }
 
 func AttachImport(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -134,7 +135,7 @@ type TagForm struct {
 }
 
 func (TagForm) Authorize(r *web.Request) error {
-	workspace, _, resp := workspaceAndPeriod(r)
+	workspace, _, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		// workspaceAndPeriod already answered cross-workspace with a
 		// response; authorization failures surface via Fail there. Fall
@@ -157,7 +158,7 @@ func (f *TagForm) Rules() validation.Rules {
 }
 
 func TagUnclassified(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}

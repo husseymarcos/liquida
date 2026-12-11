@@ -122,23 +122,6 @@ type adjustmentProp struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-func workspaceAndPeriod(r *web.Request) (models.Workspace, models.Period, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.Period{}, web.Fail(err)
-	}
-
-	period, err := model.FromRoute[models.Period](r, "period")
-	if err != nil {
-		return workspace, period, web.Fail(err)
-	}
-	if period.WorkspaceID != workspace.ID {
-		return workspace, period, shared.NotFound()
-	}
-
-	return workspace, period, nil
-}
-
 const closedMessage = "Este período ya está cerrado y no se puede modificar."
 
 func Index(r *web.Request) *web.Response {
@@ -269,7 +252,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -441,7 +424,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}

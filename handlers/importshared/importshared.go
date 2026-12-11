@@ -7,7 +7,6 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"go.laravel.com/db"
@@ -34,24 +33,18 @@ func Workspace(r *web.Request) (*models.Workspace, *web.Response) {
 // Template resolves the {import_template} route parameter and scopes it
 // to the workspace, answering 404 across workspaces.
 func Template(r *web.Request, workspace *models.Workspace) (*models.ImportTemplate, *web.Response) {
-	template, err := model.FromRoute[models.ImportTemplate](r, "import_template")
+	template, err := shared.InWorkspace[models.ImportTemplate](r, *workspace, "import_template")
 	if err != nil {
 		return nil, web.Fail(err)
-	}
-	if template.WorkspaceID != workspace.ID {
-		return nil, web.Abort(http.StatusNotFound)
 	}
 	return &template, nil
 }
 
 // Import resolves the {import} route parameter scoped to the workspace.
 func Import(r *web.Request, workspace *models.Workspace) (*models.Import, *web.Response) {
-	imp, err := model.FromRoute[models.Import](r, "import")
+	imp, err := shared.InWorkspace[models.Import](r, *workspace, "import")
 	if err != nil {
 		return nil, web.Fail(err)
-	}
-	if imp.WorkspaceID != workspace.ID {
-		return nil, web.Abort(http.StatusNotFound)
 	}
 	return &imp, nil
 }

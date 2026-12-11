@@ -35,23 +35,6 @@ func toProp(rep models.Rep) repProp {
 	}
 }
 
-func workspaceAndRep(r *web.Request) (models.Workspace, models.Rep, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.Rep{}, web.Fail(err)
-	}
-
-	rep, err := model.FromRoute[models.Rep](r, "rep")
-	if err != nil {
-		return workspace, rep, web.Fail(err)
-	}
-	if rep.WorkspaceID != workspace.ID {
-		return workspace, rep, shared.NotFound()
-	}
-
-	return workspace, rep, nil
-}
-
 func Index(r *web.Request) *web.Response {
 	workspace, err := shared.Workspace(r)
 	if err != nil {
@@ -168,7 +151,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	workspace, rep, resp := workspaceAndRep(r)
+	workspace, rep, resp := shared.WorkspaceAnd[models.Rep](r, "rep")
 	if resp != nil {
 		return resp
 	}
@@ -195,12 +178,9 @@ func (UpdateRep) Authorize(r *web.Request) error {
 		return err
 	}
 
-	rep, err := model.FromRoute[models.Rep](r, "rep")
+	rep, err := shared.InWorkspace[models.Rep](r, workspace, "rep")
 	if err != nil {
 		return err
-	}
-	if rep.WorkspaceID != workspace.ID {
-		return auth.DenyAsNotFound()
 	}
 
 	return auth.Authorize(r, models.UpdateRep(&rep))
@@ -235,7 +215,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	workspace, rep, resp := workspaceAndRep(r)
+	workspace, rep, resp := shared.WorkspaceAnd[models.Rep](r, "rep")
 	if resp != nil {
 		return resp
 	}
@@ -257,7 +237,7 @@ func Update(r *web.Request) *web.Response {
 // unguessable one. The previous token stops working immediately
 // because portal lookup is an exact match against this column.
 func RotatePortalToken(r *web.Request) *web.Response {
-	workspace, rep, resp := workspaceAndRep(r)
+	workspace, rep, resp := shared.WorkspaceAnd[models.Rep](r, "rep")
 	if resp != nil {
 		return resp
 	}
@@ -278,7 +258,7 @@ func RotatePortalToken(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, rep, resp := workspaceAndRep(r)
+	workspace, rep, resp := shared.WorkspaceAnd[models.Rep](r, "rep")
 	if resp != nil {
 		return resp
 	}
