@@ -33,7 +33,6 @@ func TestCalculatePeriodJobIsIdempotentAndClosedPeriodIsNoOp(t *testing.T) {
 		t.Fatalf("commission = %d, want 5000", stmt.CommissionCents)
 	}
 
-	// A plan edit before close is picked up by the next calculation.
 	if err := model.Update(client.Context(), &plan, db.Values{
 		"rules_json": db.NewJSON(cfPlanRules(1000, nil)),
 	}); err != nil {
@@ -45,7 +44,6 @@ func TestCalculatePeriodJobIsIdempotentAndClosedPeriodIsNoOp(t *testing.T) {
 		t.Fatalf("commission after plan edit + recalc = %d, want 10000", stmt.CommissionCents)
 	}
 
-	// Close, then edit the plan again: the job must not touch the freeze.
 	cfClose(t, client, w)
 	if err := model.Update(client.Context(), &plan, db.Values{
 		"rules_json": db.NewJSON(cfPlanRules(2000, nil)),

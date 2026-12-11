@@ -6,8 +6,6 @@ import (
 	"app/models"
 )
 
-// DemoNetPayoutCents is what the landing page shows as Martín's December
-// payout; the demo statement below must land on it to the cent.
 const DemoNetPayoutCents int64 = 117_600_000
 
 type demoSale struct {
@@ -35,9 +33,6 @@ var demoAdjustments = []SnapshotAdjustment{
 	{AmountCents: 2_000_000, Reason: "Premio por superar el objetivo de diciembre"},
 }
 
-// DemoStatementReport is a sample statement for the public landing page:
-// a fictional rep and workspace, reconciled like a real one so the PDF and
-// audit CSV render through the same code paths as the rep portal.
 func DemoStatementReport() (StatementReport, error) {
 	report := StatementReport{
 		Workspace: models.Workspace{Name: "Distribuidora Ejemplo (demo)", Currency: "ARS"},

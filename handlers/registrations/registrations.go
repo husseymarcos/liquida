@@ -1,5 +1,3 @@
-// Package registrations serves sign-up: a new account and the workspace
-// it owns.
 package registrations
 
 import (
@@ -97,8 +95,6 @@ func Store(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.show", "workspace", workspace.ID)
 }
 
-// uniqueSlug turns a company name into a URL slug ("Distribuidora Andina"
-// → "distribuidora-andina"), adding a numeric suffix when it is taken.
 func uniqueSlug(ctx context.Context, name string) (string, error) {
 	base := slugify(name)
 	if base == "" {
@@ -120,7 +116,6 @@ func slugify(name string) string {
 	for _, r := range norm.NFD.String(strings.ToLower(name)) {
 		switch {
 		case unicode.Is(unicode.Mn, r):
-			// Drop accents: "á" decomposes to "a" plus a combining mark.
 		case r < unicode.MaxASCII && (unicode.IsLetter(r) || unicode.IsDigit(r)):
 			b.WriteRune(r)
 			dash = false

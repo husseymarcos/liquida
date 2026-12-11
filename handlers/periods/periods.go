@@ -1,5 +1,3 @@
-// Package periods serves commission periods: opening a YYYY-MM period,
-// attaching imports, calculating, reviewing guardrails and closing.
 package periods
 
 import (

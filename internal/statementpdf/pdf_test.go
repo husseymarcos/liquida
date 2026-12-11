@@ -53,7 +53,7 @@ func TestRenderStatementProducesParseablePDFWithTotals(t *testing.T) {
 	}
 	text := string(out)
 	for _, want := range []string{
-		"Ana Mar", // accented í is octal-escaped in the stream
+		"Ana Mar",
 		"$ 120,00",
 		"$ 135,00",
 		"$ 1.815,00",

@@ -38,7 +38,6 @@ const SUGGESTIONS: Record<keyof ColumnMapping, string[]> = {
     external_ref: ['ref', 'referencia', 'external', 'comprobante', 'factura', 'id'],
 };
 
-/** Best-effort header matching so the common case needs few clicks. */
 function suggestMapping(headers: string[]): ColumnMapping {
     const mapping = { ...EMPTY_MAPPING };
     const used = new Set<number>();
@@ -80,9 +79,7 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
             setKind(sourceKind);
             setName((current) => current || preview.file_name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
         }
-        // Only re-suggest when a new preview arrives.
-        // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [preview]);
+    }, [preview, sourceKind]);
 
     const form = useForm({
         name: '',

@@ -1,8 +1,3 @@
-/*
- * Liquida design system: neutral surfaces, one cyan accent, tactile glossy controls.
- * Components live in resources/js/components/system.tsx; /design-system shows them all.
- */
-
 @font-face {
     font-family: 'Geist';
     src: url('../fonts/geist-sans.woff2') format('woff2');
@@ -66,7 +61,6 @@
 }
 
 @layer components {
-    /* Buttons: one pill shape, five finishes. The press sinks 1px and the gloss turns to an inset shadow. */
     .ds-btn {
         display: inline-flex;
         flex-shrink: 0;
@@ -174,7 +168,6 @@
         color: var(--ds-fg);
     }
 
-    /* Icon buttons: round, glossy, and the icon answers the pointer with a small spring. */
     .ds-icon-btn {
         display: inline-grid;
         flex-shrink: 0;
@@ -216,7 +209,6 @@
         height: 24px;
     }
 
-    /* The gem: a glossy little sphere that marks a state. It never stands for the state alone. */
     .ds-gem {
         --gem: var(--ds-subtle);
         display: inline-block;
@@ -268,7 +260,6 @@
         --tone-bg: #f4f4f5;
     }
 
-    /* Badges: a little glossy pill in the state's own colour, the same finish as the buttons. The sticker is the brand's playful one. */
     .ds-badge {
         display: inline-flex;
         align-items: center;
@@ -334,7 +325,6 @@
         border-radius: 999px;
     }
 
-    /* Chips: filters you switch on; the check pops in. */
     .ds-chip {
         display: inline-flex;
         align-items: center;
@@ -436,7 +426,6 @@
         box-shadow: var(--ds-shadow-accent);
     }
 
-    /* Keycaps: a real key with depth that goes down when pressed. */
     .ds-kbd {
         display: inline-grid;
         place-items: center;
@@ -466,7 +455,6 @@
             0 0 0 1px rgb(9 9 11 / 0.12);
     }
 
-    /* Fields: a sunken well, the opposite of the raised buttons. */
     .ds-field {
         display: flex;
         align-items: center;
@@ -499,7 +487,6 @@
         color: var(--ds-subtle);
     }
 
-    /* The same sunken well on a bare input or textarea, for forms that bind the element directly. */
     .ds-input {
         width: 100%;
         min-height: 36px;
@@ -541,7 +528,6 @@
         cursor: pointer;
     }
 
-    /* Segmented control: a dark glossy bar; the chosen segment is a white glossy key that slides along it. */
     .ds-seg {
         position: relative;
         display: inline-flex;
@@ -592,7 +578,6 @@
         opacity: 0.6;
     }
 
-    /* The app's section nav reuses the bar: links instead of tabs, the current page carries the white key. */
     .ds-nav {
         scrollbar-width: none;
     }
@@ -605,7 +590,6 @@
             0 1px 3px rgb(0 0 0 / 0.5);
     }
 
-    /* Select: a glossy trigger and a floating list that springs open. */
     .ds-select {
         position: relative;
         display: inline-block;
@@ -686,7 +670,6 @@
         box-shadow: var(--ds-shadow-card);
     }
 
-    /* A dark glossy panel for the one figure a screen is about. */
     .ds-panel-dark {
         border-radius: 24px;
         color: #fff;

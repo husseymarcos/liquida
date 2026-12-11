@@ -239,9 +239,6 @@ func TestPeriodAndPlanUniquenessWithinWorkspace(t *testing.T) {
 	}
 }
 
-// TestEveryRouteModelIsScopedToItsWorkspace asks for each of another
-// workspace's route models under the signed-in owner's own workspace:
-// each one must be a 404, like a row that does not exist.
 func TestEveryRouteModelIsScopedToItsWorkspace(t *testing.T) {
 	client := tests.New(t)
 	own := buildTenantGraph(t, client)

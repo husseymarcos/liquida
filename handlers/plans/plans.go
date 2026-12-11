@@ -16,9 +16,6 @@ import (
 	"app/models"
 )
 
-// RateRuleInput is the form's scoped rate: a payment method and/or a
-// category with its commission rate, optionally overriding the plan
-// split.
 type RateRuleInput actions.PlanRateRule
 
 func (f *RateRuleInput) Rules() validation.Rules {
@@ -30,8 +27,6 @@ func (f *RateRuleInput) Rules() validation.Rules {
 	)
 }
 
-// PromoInput is the form's additive bonus rate over an optional date
-// range.
 type PromoInput actions.PlanPromo
 
 func (f *PromoInput) Rules() validation.Rules {
@@ -44,8 +39,6 @@ func (f *PromoInput) Rules() validation.Rules {
 	)
 }
 
-// PlanForm is the create/edit form for an effective-dated plan. A nil
-// RepID means the workspace-default plan.
 type PlanForm struct {
 	Name           string          `json:"name"`
 	RepID          *int64          `json:"rep_id"`
@@ -100,8 +93,6 @@ func (f *PlanForm) Rules() validation.Rules {
 	)
 }
 
-// planProp is the plan shape sent to Inertia pages, with rules_json
-// unpacked into typed fields the form can bind directly.
 type planProp struct {
 	ID             int64           `json:"id"`
 	Name           string          `json:"name"`
@@ -170,10 +161,6 @@ func repOptions(r *web.Request, workspaceID int64) ([]repOption, error) {
 	return options, nil
 }
 
-// checkPlanSemantics covers the rules field rules cannot express:
-// a rate rule needs a dimension, promo dates must be ordered, the rep
-// must belong to the workspace, and only one plan may cover a rep (or
-// the workspace default) for a given valid_from.
 func checkPlanSemantics(r *web.Request, workspace models.Workspace, form PlanForm, excludePlanID int64) *web.Response {
 	var invalid validation.Errors
 
@@ -228,9 +215,6 @@ func checkPlanSemantics(r *web.Request, workspace models.Workspace, form PlanFor
 	return nil
 }
 
-// applyForm writes the form onto the plan. The result must pass the
-// engine's own plan validation, so a saved plan always calculates; the
-// form rules above give the field-level messages first.
 func applyForm(plan *models.CommissionPlan, form PlanForm) *web.Response {
 	rules := actions.PlanRules{
 		DefaultRateBps: form.DefaultRateBps,

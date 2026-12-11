@@ -31,14 +31,10 @@ func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/demo/liquidacion.pdf", demostatements.ShowPDF).Name("demo.pdf")
 	route.Get("/demo/auditoria.csv", demostatements.AuditCSV).Name("demo.audit_csv")
 
-	// The component catalogue is a development tool, served only locally and in tests.
 	if cfg.App.Env == config.Local || cfg.App.Env == config.Testing {
 		route.Get("/design-system", designsystem.Show).Name("design_system")
 	}
 
-	// Public rep portal: the token in the path is the only
-	// credential, so these routes deliberately sit outside admin
-	// auth. Invalid tokens answer 404 from the handler itself.
 	route.Middleware(middleware.CacheHeaders{NoCache: true, NoStore: true}).Group(func(route *routing.Router) {
 		route.Get("/s/{token}", portal.Show).Name("portal.show")
 		route.Get("/s/{token}/statements/{statement}/audit.csv", portal.AuditCSV).Name("portal.audit_csv")
@@ -56,8 +52,6 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Post("/logout", sessions.Destroy)
 	signedIn.Get("/workspaces/{workspace}", workspaces.Show).Name("workspaces.show")
 
-	// Preview lives outside the templates resource so its path cannot
-	// be captured by the {import_template} show parameter.
 	signedIn.Post("/workspaces/{workspace}/import-template-previews", importtemplates.Preview).
 		Name("workspaces.import_template_previews.store")
 

@@ -8,8 +8,6 @@ import (
 	"strings"
 )
 
-// MatchType is how a CategoryRule pattern is matched against a subject
-// (a client name or item description).
 type MatchType string
 
 const (
@@ -18,19 +16,10 @@ const (
 	MatchRegex    MatchType = "regex"
 )
 
-// UnclassifiedCategory is the category assigned when no rule matches.
-// Such lines land in the Unclassified Inbox before close; they still
-// calculate at the plan default rate and are flagged on the line so
-// reconciliation can warn about them.
 const UnclassifiedCategory = "Unclassified"
 
-// ErrInvalidCategoryRule reports a structurally invalid category rule.
 var ErrInvalidCategoryRule = errors.New("commission: invalid category rule")
 
-// CategoryRule maps a subject to a category. Priority orders the
-// non-exact rules: a smaller priority wins, and ties keep slice order.
-// Exact rules always win over contains/regex rules regardless of
-// priority.
 type CategoryRule struct {
 	MatchType MatchType
 	Pattern   string
@@ -41,19 +30,14 @@ type CategoryRule struct {
 type compiledRule struct {
 	rule  CategoryRule
 	regex *regexp.Regexp
-	lower string // lower-cased trimmed pattern, for contains matching
+	lower string
 }
 
-// Categorizer is a compiled set of category rules. Build one with
-// NewCategorizer; the zero value categorizes everything as unclassified.
 type Categorizer struct {
 	exact []compiledRule
-	other []compiledRule // contains/regex, stable-sorted by priority
+	other []compiledRule
 }
 
-// NewCategorizer validates and compiles rules. Regex patterns are
-// compiled eagerly so an invalid pattern fails fast instead of failing
-// mid-calculation.
 func NewCategorizer(rules []CategoryRule) (*Categorizer, error) {
 	c := &Categorizer{}
 	for i, rule := range rules {
@@ -87,12 +71,6 @@ func NewCategorizer(rules []CategoryRule) (*Categorizer, error) {
 	return c, nil
 }
 
-// Categorize resolves subject to a category. Matching order is exact
-// rules first (slice order), then contains/regex rules in priority
-// order. Exact and contains matching are case-insensitive and ignore
-// surrounding whitespace; regex matching follows the pattern as written
-// (use (?i) in the pattern for case-insensitivity). When nothing
-// matches it returns UnclassifiedCategory and matched=false.
 func (c *Categorizer) Categorize(subject string) (category string, matched bool) {
 	if c == nil {
 		return UnclassifiedCategory, false
@@ -119,11 +97,6 @@ func (c *Categorizer) Categorize(subject string) (category string, matched bool)
 	return UnclassifiedCategory, false
 }
 
-// Resolve picks a transaction's category. Rules are tried against the
-// client name first, then against the raw category from the import;
-// with no rule match the raw category itself is used, and only an
-// empty raw category leaves the transaction Unclassified. A nil
-// Categorizer applies no rules.
 func (c *Categorizer) Resolve(clientName, rawCategory string) string {
 	if category, matched := c.Categorize(clientName); matched {
 		return category
@@ -138,8 +111,6 @@ func (c *Categorizer) Resolve(clientName, rawCategory string) string {
 	return raw
 }
 
-// Categorize is a convenience wrapper that compiles rules and resolves
-// one subject in a single call.
 func Categorize(subject string, rules []CategoryRule) (string, bool, error) {
 	c, err := NewCategorizer(rules)
 	if err != nil {

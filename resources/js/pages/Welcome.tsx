@@ -18,12 +18,6 @@ import {
 } from '../components/system';
 import type { Tone } from '../components/system';
 
-/*
- * The public landing. The page is the product: a working close screen sits under the headline
- * and every feature below is a small piece you can click. The figures are demo data and each
- * month's commissions add up exactly to its total.
- */
-
 type Month = 'oct' | 'nov' | 'dic';
 
 interface Rep {
@@ -169,7 +163,6 @@ function Arrow() {
     );
 }
 
-/** Style for a staggered entrance. */
 function delay(ms: number): CSSProperties {
     return { '--d': `${ms}ms` } as CSSProperties;
 }
@@ -341,7 +334,6 @@ function RubroCard() {
 const DAYS_DEC = 31;
 const TODAY = 9;
 
-/** Relative sales by day of the month: quiet weekends, a push in the last days. `firstWeekday` 0 is Sunday. */
 function dayWeights(days: number, firstWeekday: number) {
     return Array.from({ length: days }, (_, i) => {
         const weekday = (firstWeekday + i) % 7;
@@ -350,7 +342,6 @@ function dayWeights(days: number, firstWeekday: number) {
     });
 }
 
-/** Cumulative integer cents that land exactly on `total` on the last day. */
 function cumulative(total: number, weights: number[]) {
     const sum = weights.reduce((a, b) => a + b, 0);
     let run = 0;
@@ -360,12 +351,10 @@ function cumulative(total: number, weights: number[]) {
     });
 }
 
-// November 2026 starts on a Sunday, December on a Tuesday.
 const NOV_CUM = cumulative(totalFor('nov'), dayWeights(30, 0));
 const PROJECTED_CENTS = 502358460;
 const DEC_WEIGHTS = dayWeights(DAYS_DEC, 2);
 const DEC_SHAPE = cumulative(PROJECTED_CENTS, DEC_WEIGHTS);
-// Running 12% ahead of November on the same days, then projected along December's own calendar.
 const DEC_ACTUAL = DEC_SHAPE.slice(0, TODAY).map((_, i) =>
     Math.round((NOV_CUM[TODAY - 1] * 1.12 * DEC_SHAPE[i]) / DEC_SHAPE[TODAY - 1]),
 );
@@ -422,7 +411,6 @@ function ProjectionCard() {
             .slice(from)
             .map((v, i) => `${i === 0 ? 'M' : 'L'}${px(from + i + 1)},${py(v)}`)
             .join(' ');
-    // The band widens from today to ±6% at the close.
     const spread = (day: number) => ((day - TODAY) / (DAYS_DEC - TODAY)) * 0.06;
     const band = [
         ...DEC_PROJECTED.slice(TODAY - 1).map(
@@ -572,7 +560,6 @@ function TrayCard() {
     const list = useRef<HTMLUListElement>(null);
     const status = useRef<HTMLParagraphElement>(null);
 
-    // The chosen row's select turns into a badge, so focus moves on to the next pending row, or the status line.
     const assign = (client: string, rubro: string) => {
         setAssigned({ ...assigned, [client]: rubro });
         requestAnimationFrame(() => {

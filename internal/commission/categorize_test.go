@@ -42,8 +42,6 @@ func TestCategorizerOrder(t *testing.T) {
 }
 
 func TestCategorizerPriorityAmongContains(t *testing.T) {
-	// Both contains rules match "acme"; the smaller priority wins even
-	// though it appears later in the slice.
 	rules := []CategoryRule{
 		{MatchType: MatchContains, Pattern: "acme", Category: "ListedFirst", Priority: 10},
 		{MatchType: MatchContains, Pattern: "acme", Category: "LowerPriorityNumber", Priority: 1},
@@ -56,7 +54,6 @@ func TestCategorizerPriorityAmongContains(t *testing.T) {
 		t.Errorf("Categorize = %q, %v; want LowerPriorityNumber, true", got, matched)
 	}
 
-	// Equal priorities keep slice order (stable).
 	rules[1].Priority = 10
 	got, _, _ = Categorize("ACME Europe", rules)
 	if got != "ListedFirst" {
@@ -82,7 +79,6 @@ func TestCategorizerValidation(t *testing.T) {
 		})
 	}
 
-	// Nil categorizer and nil rules both leave everything unclassified.
 	var nilCategorizer *Categorizer
 	if got, matched := nilCategorizer.Categorize("Acme"); matched || got != UnclassifiedCategory {
 		t.Errorf("nil categorizer = %q, %v; want Unclassified, false", got, matched)

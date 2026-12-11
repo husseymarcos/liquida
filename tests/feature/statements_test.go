@@ -49,10 +49,6 @@ func stPlanRules(defaultBps int, rateRules, promos []any) map[string]any {
 	}
 }
 
-// stBuildWorld calculates October 2026 for two reps: Ana under an
-// IVA-excluded plan with a Bebidas rate, a Tarjeta promo and a -1500
-// adjustment (gross 181500, commission 13500, net 12000), and Beto
-// under an IVA-included plan (gross 200000, commission 8000, net 8000).
 func stBuildWorld(t *testing.T, client *laraveltest.Client) (closeFlowWorld, models.Statement, models.Statement) {
 	t.Helper()
 	w := buildCloseFlowWorld(t, client)
@@ -209,7 +205,6 @@ func TestAuditCSVMatchesFrozenStatementToTheCent(t *testing.T) {
 		t.Errorf("frozen statement does not add up: %d + %d != %d", anaStmt.CommissionCents, anaStmt.AdjustmentsCents, anaStmt.NetPayoutCents)
 	}
 
-	// Any workspace member may view; outsiders and wrong-period URLs 404.
 	client.ActingAs(&w.fix.member).Get(csvURL).AssertOK()
 	foreign := buildAdminWorkspace(t, client)
 	client.ActingAs(&foreign.owner).Get(csvURL).AssertNotFound()
@@ -234,7 +229,6 @@ func TestRenderStatementPDFJobRendersPDFAndCSVToTheCent(t *testing.T) {
 		return job.Job.StatementID == anaStmt.ID
 	})
 
-	// Members can view but not queue renders.
 	client.ActingAs(&w.fix.member).Post(renderURL, url.Values{}).AssertForbidden()
 
 	statement := cfLoadStatement(t, client, w.period.ID, w.ana.ID)

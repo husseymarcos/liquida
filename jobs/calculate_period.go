@@ -14,8 +14,6 @@ import (
 	"app/models"
 )
 
-// CalculatePeriodJob recalculates the draft statements for a period.
-// Closed periods are immutable: the job is a no-op for them.
 type CalculatePeriodJob struct {
 	PeriodID int64
 }
@@ -47,8 +45,6 @@ func (j CalculatePeriodJob) Handle(ctx context.Context) error {
 	return nil
 }
 
-// Failed records the failure on the period so the admin sees why the
-// calculation did not run instead of a stale review.
 func (j CalculatePeriodJob) Failed(ctx context.Context, err error) error {
 	period, findErr := model.Find[models.Period](ctx, j.PeriodID)
 	if findErr != nil || period.Status == models.PeriodClosed {

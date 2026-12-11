@@ -15,7 +15,6 @@ import (
 	"app/models"
 )
 
-// RuleForm is the create/edit form for a categorization rule.
 type RuleForm struct {
 	MatchType    models.MatchType `json:"match_type"`
 	Pattern      string           `json:"pattern"`

@@ -1,5 +1,3 @@
-// Package imports serves import runs: one-click re-uploads against a
-// saved template, the import history, and a single import's detail.
 package imports
 
 import (
@@ -19,7 +17,6 @@ import (
 	"app/models"
 )
 
-// RunForm is the one-click upload against a saved template.
 type RunForm struct {
 	File      *web.Upload `json:"file"`
 	YearMonth string      `json:"year_month"`
@@ -105,9 +102,6 @@ func Show(r *web.Request) *web.Response {
 	})
 }
 
-// StoreWithTemplate is the one-click re-upload: the new month's file
-// plus its YYYY-MM month against a template saved earlier. It stores
-// the file, creates the pending import, and queues the parsing job.
 func StoreWithTemplate(r *web.Request) *web.Response {
 	workspace, resp := importshared.Workspace(r)
 	if resp != nil {

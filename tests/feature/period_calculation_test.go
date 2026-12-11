@@ -12,11 +12,6 @@ import (
 	"app/tests"
 )
 
-// TestCalculatePeriodResolvesEffectiveDatedPlansPerRep covers the path
-// from stored rows to frozen statement rows: the newest plan in effect
-// for the month wins over older and future ones, a rep's own plan beats
-// the workspace default, and each line keeps its own source transaction
-// even when two transactions share an external reference.
 func TestCalculatePeriodResolvesEffectiveDatedPlansPerRep(t *testing.T) {
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
@@ -80,8 +75,6 @@ func TestCalculatePeriodResolvesEffectiveDatedPlansPerRep(t *testing.T) {
 	}
 }
 
-// TestCalculatedWarningsMatchLiveGuardrails pins one warning order for
-// the warnings saved by a calculation and the live pre-close report.
 func TestCalculatedWarningsMatchLiveGuardrails(t *testing.T) {
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)

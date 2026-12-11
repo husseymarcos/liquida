@@ -1,7 +1,3 @@
-// Oxlint JS plugin: UI colours and shadows come from the design system
-// (resources/js/components/system.tsx, resources/css/system.css, the Tailwind
-// tokens in resources/css/app.css), never from literals in pages.
-
 const RAW_COLOR = /#[0-9a-f]{3,8}\b|\b(?:rgba?|hsla?|oklch|oklab)\(/i;
 const ARBITRARY_SHADOW = /\bshadow-\[/;
 

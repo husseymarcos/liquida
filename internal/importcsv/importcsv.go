@@ -21,7 +21,6 @@ import (
 	"go.laravel.com/date"
 )
 
-// LogicalField names one mapped column in a ColumnMapping.
 type LogicalField string
 
 const (
@@ -35,16 +34,13 @@ const (
 	FieldExternalRef   LogicalField = "external_ref"
 )
 
-// AllFields lists every logical field a mapping may name, in UI order.
 var AllFields = []LogicalField{
 	FieldDate, FieldRepCode, FieldClientName, FieldCategory,
 	FieldPaymentMethod, FieldGrossAmount, FieldStatus, FieldExternalRef,
 }
 
-// RequiredFields must be mapped for an import to be usable.
 var RequiredFields = []LogicalField{FieldDate, FieldClientName, FieldGrossAmount}
 
-// ColumnMapping maps logical fields to CSV header names.
 type ColumnMapping struct {
 	Date          string `json:"date"`
 	RepCode       string `json:"rep_code"`
@@ -56,7 +52,6 @@ type ColumnMapping struct {
 	ExternalRef   string `json:"external_ref,omitempty"`
 }
 
-// HeaderFor returns the CSV header mapped to a logical field.
 func (m ColumnMapping) HeaderFor(field LogicalField) string {
 	switch field {
 	case FieldDate:
@@ -79,7 +74,6 @@ func (m ColumnMapping) HeaderFor(field LogicalField) string {
 	return ""
 }
 
-// ValidateRequired reports the first required logical field left unmapped.
 func (m ColumnMapping) ValidateRequired() error {
 	for _, field := range RequiredFields {
 		if strings.TrimSpace(m.HeaderFor(field)) == "" {
@@ -89,7 +83,6 @@ func (m ColumnMapping) ValidateRequired() error {
 	return nil
 }
 
-// Exclusion operators understood by ExclusionRule.
 const (
 	OpEquals      = "eq"
 	OpNotEquals   = "neq"
@@ -97,23 +90,16 @@ const (
 	OpNotContains = "not_contains"
 )
 
-// ExclusionRule drops a row when the raw value of Field matches Operator
-// Value (case-insensitive, surrounding whitespace ignored). Rules are the
-// template's row exclusion filters, for example dropping status "DEMO"
-// rows or rows whose status is not "confirmed".
 type ExclusionRule struct {
 	Field    string `json:"field"`
 	Operator string `json:"operator"`
 	Value    string `json:"value"`
 }
 
-// FilterRules holds the exclusion rules saved on a template. A row is
-// excluded when any rule matches it.
 type FilterRules struct {
 	Exclude []ExclusionRule `json:"exclude"`
 }
 
-// Validate checks every rule names a known field and operator.
 func (f FilterRules) Validate() error {
 	for i, rule := range f.Exclude {
 		if !isLogicalField(rule.Field) {
@@ -137,8 +123,6 @@ func isLogicalField(name string) bool {
 	return false
 }
 
-// matches reports whether this rule excludes a row whose logical raw
-// values are given. Assumes Validate passed.
 func (rule ExclusionRule) matches(raw map[LogicalField]string) bool {
 	value := strings.ToLower(strings.TrimSpace(raw[LogicalField(rule.Field)]))
 	target := strings.ToLower(strings.TrimSpace(rule.Value))
@@ -155,7 +139,6 @@ func (rule ExclusionRule) matches(raw map[LogicalField]string) bool {
 	return false
 }
 
-// Excluded reports whether any exclusion rule drops the row.
 func (f FilterRules) Excluded(raw map[LogicalField]string) bool {
 	for _, rule := range f.Exclude {
 		if rule.matches(raw) {
@@ -165,7 +148,6 @@ func (f FilterRules) Excluded(raw map[LogicalField]string) bool {
 	return false
 }
 
-// ErrInvalidAmount reports an amount that cannot be read in either format.
 var ErrInvalidAmount = errors.New("importcsv: invalid amount")
 
 // ParseAmountCents converts a money string to integer cents.
@@ -245,15 +227,12 @@ func ParseAmountCents(s string) (int64, error) {
 	return cents, nil
 }
 
-// splitAmount separates integer and fraction digits after resolving which
-// separator (if any) is the decimal one. Returned parts are digits only.
 func splitAmount(t string) (intPart, fracPart string, err error) {
 	dots := strings.Count(t, ".")
 	commas := strings.Count(t, ",")
 
 	switch {
 	case dots > 0 && commas > 0:
-		// The rightmost separator is decimal.
 		if strings.LastIndex(t, ",") > strings.LastIndex(t, ".") {
 			i := strings.LastIndex(t, ",")
 			return strings.ReplaceAll(t[:i], ".", ""), t[i+1:], nil
@@ -263,7 +242,6 @@ func splitAmount(t string) (intPart, fracPart string, err error) {
 	case dots+commas == 0:
 		return t, "", nil
 	case dots+commas > 1:
-		// One repeated separator type: thousands only, integer amount.
 		sep := "."
 		if commas > 0 {
 			sep = ","
@@ -278,15 +256,12 @@ func splitAmount(t string) (intPart, fracPart string, err error) {
 		}
 		intPart, fracPart = t[:i], t[i+1:]
 		if len(fracPart) == 3 && intPart != "" && intPart != "0" {
-			// Ambiguous single separator with three trailing digits:
-			// read as thousands (1.234, 1,234) in both conventions.
 			return intPart + fracPart, "", nil
 		}
 		return intPart, fracPart, nil
 	}
 }
 
-// ErrInvalidDate reports a date that cannot be read.
 var ErrInvalidDate = errors.New("importcsv: invalid date")
 
 var dateLayouts = []string{
@@ -355,10 +330,7 @@ func ParseDate(s string) (date.Date, error) {
 	return date.Of(calendar), nil
 }
 
-// ParsedRow is one validated source row, ready to persist.
 type ParsedRow struct {
-	// RowNumber is the 1-based line number in the file, counting the
-	// header as line 1, so error messages point at the exact line.
 	RowNumber     int
 	OccurredOn    date.Date
 	RepCode       string
@@ -370,15 +342,12 @@ type ParsedRow struct {
 	Status        string
 }
 
-// Result is the outcome of parsing a whole file.
 type Result struct {
 	Rows         []ParsedRow
-	TotalRows    int // data rows seen, including excluded and malformed
+	TotalRows    int
 	ExcludedRows int
 }
 
-// ParseError aggregates every malformed row in a file. Row numbers count
-// the header as line 1.
 type ParseError struct {
 	Errors []string
 }
@@ -393,8 +362,6 @@ func (e *ParseError) Error() string {
 	return fmt.Sprintf("%d filas con errores: %s%s", len(e.Errors), strings.Join(shown, "; "), suffix)
 }
 
-// Preview reads the header and the first n data rows of a file, for the
-// column-mapping screen. Rows are returned as raw trimmed strings.
 func Preview(r io.Reader, n int) (headers []string, rows [][]string, err error) {
 	reader, err := newCSVReader(r)
 	if err != nil {
@@ -421,13 +388,6 @@ func Preview(r io.Reader, n int) (headers []string, rows [][]string, err error) 
 	return headers, rows, nil
 }
 
-// Parse reads a whole file through a mapping and exclusion filters.
-//
-// Exclusion rules apply to raw values before validation, so an excluded
-// (for example DEMO) row never fails the import. Malformed rows are
-// collected with their line numbers and returned as a *ParseError
-// alongside the valid rows; callers should treat any ParseError as a
-// failed import and persist nothing.
 func Parse(r io.Reader, mapping ColumnMapping, filters FilterRules) (Result, error) {
 	if err := mapping.ValidateRequired(); err != nil {
 		return Result{}, err
@@ -585,9 +545,6 @@ func cleanCells(row []string) []string {
 	return out
 }
 
-// newCSVReader builds a reader with the delimiter detected from the
-// first line: LATAM spreadsheet exports commonly use ";" while US/POS
-// exports use ",". Tab-separated files are accepted too.
 func newCSVReader(r io.Reader) (*csv.Reader, error) {
 	buffered := bufio.NewReader(r)
 	firstLine, err := buffered.ReadString('\n')
@@ -628,7 +585,6 @@ func detectDelimiter(line string) rune {
 	return best
 }
 
-// TruncateRunes caps s at n runes (for fixed-width error columns).
 func TruncateRunes(s string, n int) string {
 	if utf8.RuneCountInString(s) <= n {
 		return s
@@ -643,7 +599,6 @@ func TruncateRunes(s string, n int) string {
 	return s
 }
 
-// MappingFromMap converts a persisted column_map_json value to typed form.
 func MappingFromMap(v map[string]any) (ColumnMapping, error) {
 	var mapping ColumnMapping
 	if err := decodeMap(v, &mapping); err != nil {
@@ -652,7 +607,6 @@ func MappingFromMap(v map[string]any) (ColumnMapping, error) {
 	return mapping, nil
 }
 
-// FiltersFromMap converts a persisted filter_rules_json value to typed form.
 func FiltersFromMap(v map[string]any) (FilterRules, error) {
 	var filters FilterRules
 	if err := decodeMap(v, &filters); err != nil {
@@ -664,13 +618,10 @@ func FiltersFromMap(v map[string]any) (FilterRules, error) {
 	return filters, nil
 }
 
-// MappingToMap renders a typed mapping for the JSON column.
 func MappingToMap(mapping ColumnMapping) (map[string]any, error) {
 	return encodeMap(mapping)
 }
 
-// FiltersToMap renders typed filter rules for the JSON column. A nil
-// rule list persists as an explicit empty list.
 func FiltersToMap(filters FilterRules) (map[string]any, error) {
 	if filters.Exclude == nil {
 		filters.Exclude = []ExclusionRule{}

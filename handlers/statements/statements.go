@@ -1,6 +1,3 @@
-// Package statements serves frozen statement exports: the
-// line-by-line audit CSV, the branded PDF deck (rendered by
-// jobs.RenderStatementPDFJob) and the admin Total Company views.
 package statements
 
 import (
@@ -60,9 +57,6 @@ func workspacePeriodAndStatement(r *web.Request) (models.Workspace, models.Perio
 	return workspace, period, statement, nil
 }
 
-// AuditCSV streams the line-by-line audit export for one statement:
-// every frozen line, every frozen adjustment and closing totals rows
-// that reconcile to the statement totals to the cent.
 func AuditCSV(r *web.Request) *web.Response {
 	_, period, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
@@ -85,8 +79,6 @@ func AuditCSV(r *web.Request) *web.Response {
 	return web.Attachment(name, bytes.NewReader(data))
 }
 
-// RenderPDF queues the branded PDF (and audit CSV snapshot) rendering
-// job for one statement.
 func RenderPDF(r *web.Request) *web.Response {
 	workspace, period, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
@@ -104,9 +96,6 @@ func RenderPDF(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.periods.show", "workspace", workspace.ID, "period", period.ID)
 }
 
-// ShowPDF downloads the rendered PDF deck. When no render exists yet
-// it runs the render job synchronously first, so the download always
-// reflects the frozen snapshot.
 func ShowPDF(r *web.Request) *web.Response {
 	_, period, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
@@ -153,9 +142,6 @@ func ShowPDF(r *web.Request) *web.Response {
 	return web.DiskDownload(storage.From(r), *statement.PdfPath, name)
 }
 
-// TotalCompany renders the cross-rep summary page, grouped by IVA
-// mode so gross-of-IVA and net-of-IVA figures are never summed
-// together without labeling.
 func TotalCompany(r *web.Request) *web.Response {
 	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
@@ -183,8 +169,6 @@ func TotalCompany(r *web.Request) *web.Response {
 	})
 }
 
-// TotalCompanyPDF downloads the cross-rep summary deck with the same
-// per-IVA-mode separation as the page.
 func TotalCompanyPDF(r *web.Request) *web.Response {
 	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {

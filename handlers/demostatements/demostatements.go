@@ -1,5 +1,3 @@
-// Package demostatements serves the sample statement linked from the
-// landing page, so visitors can open the PDF deck and audit CSV a rep gets.
 package demostatements
 
 import (
@@ -10,7 +8,6 @@ import (
 	"app/actions"
 )
 
-// ShowPDF downloads the sample statement's PDF deck.
 func ShowPDF(r *web.Request) *web.Response {
 	report, err := actions.DemoStatementReport()
 	if err != nil {
@@ -19,7 +16,6 @@ func ShowPDF(r *web.Request) *web.Response {
 	return web.Attachment("liquidacion-demo.pdf", bytes.NewReader(actions.RenderStatementPDFReport(report)))
 }
 
-// AuditCSV downloads the sample statement's line-by-line audit CSV.
 func AuditCSV(r *web.Request) *web.Response {
 	report, err := actions.DemoStatementReport()
 	if err != nil {

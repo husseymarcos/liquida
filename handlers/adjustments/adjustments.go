@@ -1,4 +1,3 @@
-// Package adjustments serves manual signed adjustments on a period.
 package adjustments
 
 import (
@@ -17,9 +16,6 @@ import (
 
 const closedMessage = "Este período ya está cerrado y no se puede modificar."
 
-// StoreAdjustmentForm is one manual signed adjustment. The amount is
-// signed integer cents; the reason is required so every cent of a
-// payout stays explainable.
 type StoreAdjustmentForm struct {
 	RepID       int64  `json:"rep_id"`
 	AmountCents int64  `json:"amount_cents"`

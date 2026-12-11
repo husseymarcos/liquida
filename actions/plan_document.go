@@ -10,9 +10,6 @@ import (
 	"app/models"
 )
 
-// PlanRateRule is one scoped rate in a plan's rules document: a payment
-// method and/or a category with its rate, optionally overriding the
-// plan split.
 type PlanRateRule struct {
 	PaymentMethod string `json:"payment_method"`
 	Category      string `json:"category"`
@@ -20,7 +17,6 @@ type PlanRateRule struct {
 	SplitBps      *int   `json:"split_bps"`
 }
 
-// PlanPromo is an additive bonus rate over an optional date range.
 type PlanPromo struct {
 	PaymentMethod string `json:"payment_method"`
 	Category      string `json:"category"`
@@ -29,8 +25,6 @@ type PlanPromo struct {
 	EndDate       string `json:"end_date"`
 }
 
-// PlanRules is the rules_json document of a commission plan: everything
-// about a plan that is not a dedicated column. Its slices are never nil.
 type PlanRules struct {
 	DefaultRateBps int            `json:"default_rate_bps"`
 	RateRules      []PlanRateRule `json:"rate_rules"`
@@ -47,8 +41,6 @@ func (r PlanRules) normalized() PlanRules {
 	return r
 }
 
-// ReadPlanRules parses a stored rules document. An unreadable document
-// reads as empty.
 func ReadPlanRules(stored db.JSON[map[string]any]) PlanRules {
 	var rules PlanRules
 	if raw, err := json.Marshal(stored.V); err == nil {
@@ -59,7 +51,6 @@ func ReadPlanRules(stored db.JSON[map[string]any]) PlanRules {
 	return rules.normalized()
 }
 
-// JSON encodes the rules document for the rules_json column.
 func (r PlanRules) JSON() (db.JSON[map[string]any], error) {
 	raw, err := json.Marshal(r.normalized())
 	if err != nil {
@@ -72,8 +63,6 @@ func (r PlanRules) JSON() (db.JSON[map[string]any], error) {
 	return db.NewJSON(asMap), nil
 }
 
-// EnginePlan translates a stored plan into the engine's plan. Saving a
-// plan validates this same value, so every stored plan calculates.
 func EnginePlan(plan models.CommissionPlan) commission.Plan {
 	rules := ReadPlanRules(plan.RulesJSON)
 	split := plan.SplitBps

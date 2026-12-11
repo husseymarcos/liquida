@@ -15,7 +15,6 @@ interface NavItem {
 interface AppLayoutProps {
     workspace: WorkspaceProp;
     title: string;
-    /** Hides the page heading when the page draws its own (the dashboard). */
     hideTitle?: boolean;
     actions?: ReactNode;
     children: ReactNode;

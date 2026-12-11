@@ -13,8 +13,6 @@ import (
 	"app/models"
 )
 
-// repProp is the rep shape sent to Inertia pages. The portal token never
-// leaves the server as a bare field; pages get the copyable portal path.
 type repProp struct {
 	ID        int64   `json:"id"`
 	Code      string  `json:"code"`
@@ -233,9 +231,6 @@ func Update(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.reps.index", "workspace", workspace.ID)
 }
 
-// RotatePortalToken replaces the rep's portal token with a fresh
-// unguessable one. The previous token stops working immediately
-// because portal lookup is an exact match against this column.
 func RotatePortalToken(r *web.Request) *web.Response {
 	workspace, rep, resp := shared.WorkspaceAnd[models.Rep](r, "rep")
 	if resp != nil {

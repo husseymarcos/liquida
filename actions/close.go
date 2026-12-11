@@ -15,8 +15,6 @@ import (
 	"app/models"
 )
 
-// ComputeGuardrails builds the live pre-close report for a period from
-// its transactions, category rules, plans and persisted statements.
 func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, error) {
 	report := Guardrails{
 		MissingPlanRepIDs: []int64{},
@@ -116,9 +114,6 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	return report, nil
 }
 
-// reconcileStatement applies the engine's balance invariant to one
-// persisted statement: line commissions == group subtotals == statement
-// commission, and net payout == commission + adjustments, to the cent.
 func reconcileStatement(stmt models.Statement, lines []models.StatementLine, groups []SummaryGroup) (commission.ReconciliationReport, error) {
 	input := commission.ReconcileInput{
 		Lines:            make([]commission.Line, len(lines)),
@@ -136,10 +131,6 @@ func reconcileStatement(stmt models.Statement, lines []models.StatementLine, gro
 	return commission.Reconcile(input)
 }
 
-// ClosePeriod freezes a period: it verifies the hard balance invariant
-// and freshness of the calculated statements, then marks every statement
-// final and the period closed with the current guardrail warnings. Soft
-// warnings (unclassified items, secondary coverage) never block a close.
 func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) {
 	fresh, err := model.Find[models.Period](ctx, period.ID)
 	switch {

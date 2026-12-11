@@ -18,9 +18,6 @@ import (
 	"app/models"
 )
 
-// periodInputs is everything a period's calculation and guardrails read:
-// the workspace's effective-dated plans and category rules, and the
-// period's transactions and manual adjustments.
 type periodInputs struct {
 	period      models.Period
 	plans       []commission.Plan
@@ -55,8 +52,6 @@ func loadPeriodInputs(ctx context.Context, period models.Period) (periodInputs, 
 	return in, err
 }
 
-// repIDs lists, in ascending order, every rep with a transaction or an
-// adjustment in the period: each one is owed a statement.
 func (in periodInputs) repIDs() []int64 {
 	seen := map[int64]bool{}
 	var ids []int64
@@ -76,8 +71,6 @@ func (in periodInputs) repIDs() []int64 {
 	return ids
 }
 
-// missingPlanRepIDs lists the reps owed a statement that have no plan in
-// effect for the period.
 func (in periodInputs) missingPlanRepIDs() ([]int64, error) {
 	missing := []int64{}
 	for _, repID := range in.repIDs() {
@@ -92,13 +85,11 @@ func (in periodInputs) missingPlanRepIDs() ([]int64, error) {
 	return missing, nil
 }
 
-// calculatedLine pairs an engine line with the transaction it came from.
 type calculatedLine struct {
 	commission.Line
 	source models.Transaction
 }
 
-// repCalculation is one rep's calculated statement, ready to persist.
 type repCalculation struct {
 	repID   int64
 	planID  int64
@@ -108,9 +99,6 @@ type repCalculation struct {
 	adjs    []models.Adjustment
 }
 
-// transactionRef identifies a transaction to the engine. It is unique
-// per transaction, unlike the external reference, so each engine line
-// maps back to exactly one source row.
 func transactionRef(txn models.Transaction) string {
 	return "txn-" + strconv.FormatInt(txn.ID, 10)
 }
@@ -132,8 +120,6 @@ func engineTransaction(txn models.Transaction, category string) commission.Trans
 	}
 }
 
-// calculateReps runs the engine once per rep that has a plan in effect.
-// categories maps each transaction ID to its resolved category.
 func calculateReps(in periodInputs, categories map[int64]string) ([]repCalculation, error) {
 	var results []repCalculation
 	for _, repID := range in.repIDs() {
@@ -206,10 +192,6 @@ func calculateReps(in periodInputs, categories map[int64]string) ([]repCalculati
 	return results, nil
 }
 
-// CalculatePeriod recalculates every draft statement for a period from
-// its transactions, category rules, effective-dated plans and manual
-// adjustments. It moves a draft period to review and persists the live
-// guardrail warnings. Closed periods are never recalculated.
 func CalculatePeriod(ctx context.Context, period models.Period) error {
 	fresh, err := model.Find[models.Period](ctx, period.ID)
 	switch {
@@ -278,9 +260,6 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 	})
 }
 
-// persistStatement writes one rep's calculation as a draft statement
-// whose lines snapshot every source field, so later edits to the
-// transaction rows never change what the statement shows.
 func persistStatement(tx context.Context, period models.Period, result repCalculation) error {
 	groups := make([]SummaryGroup, len(result.engine.Groups))
 	for i, g := range result.engine.Groups {

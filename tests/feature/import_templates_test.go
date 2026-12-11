@@ -379,6 +379,5 @@ func TestUpdateAndDeleteTemplateAndImportsIndex(t *testing.T) {
 		Delete(fmt.Sprintf("/workspaces/%d/import-templates/%d", w.workspace.ID, template.ID))
 
 	client.AssertModelMissing(&updated)
-	// Imports survive template deletion (template_id nulls out).
 	client.AssertDatabaseHas("imports", db.Values{"workspace_id": w.workspace.ID})
 }

@@ -18,12 +18,12 @@ func TestPaceComparesThroughDayAndProjectsMonthEnd(t *testing.T) {
 	current := []Line{
 		paceLine(2, 5, 60000, 3000),
 		paceLine(2, 10, 50000, 2500),
-		paceLine(2, 20, 99999, 9999), // after the cutoff: excluded
+		paceLine(2, 20, 99999, 9999),
 	}
 	previous := []Line{
 		paceLine(1, 5, 50000, 2500),
 		paceLine(1, 10, 50000, 2500),
-		paceLine(1, 31, 77777, 7777), // after the cutoff: excluded
+		paceLine(1, 31, 77777, 7777),
 	}
 	result, err := Pace(PaceInput{
 		Current: current, Previous: previous,
@@ -32,7 +32,6 @@ func TestPaceComparesThroughDayAndProjectsMonthEnd(t *testing.T) {
 	if err != nil {
 		t.Fatalf("Pace: %v", err)
 	}
-	// February 2025 has 28 days, so the projection doubles day-1..14.
 	if result.DaysInMonth != 28 {
 		t.Errorf("days in month = %d, want 28", result.DaysInMonth)
 	}
@@ -62,7 +61,6 @@ func TestPaceEdgeCases(t *testing.T) {
 		if err != nil {
 			t.Fatalf("Pace: %v", err)
 		}
-		// 10001 * 31 / 10 = 31003.1 -> 31003; 501 * 31 / 10 = 1553.1 -> 1553.
 		if result.ProjectedGrossCents != 31003 || result.ProjectedCommissionCents != 1553 {
 			t.Errorf("projected = %d/%d, want 31003/1553", result.ProjectedGrossCents, result.ProjectedCommissionCents)
 		}
@@ -79,7 +77,6 @@ func TestPaceEdgeCases(t *testing.T) {
 		if result.GrossChangeBps != nil || result.CommissionChangeBps != nil {
 			t.Errorf("change bps = %v/%v, want nil/nil", result.GrossChangeBps, result.CommissionChangeBps)
 		}
-		// Through the last day of the month, projection is the actual.
 		if result.ProjectedGrossCents != 5000 || result.ProjectedCommissionCents != 250 {
 			t.Errorf("projected = %d/%d, want 5000/250", result.ProjectedGrossCents, result.ProjectedCommissionCents)
 		}

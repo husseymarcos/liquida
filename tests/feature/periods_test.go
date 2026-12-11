@@ -195,7 +195,6 @@ func TestPeriodShowGuardrailWarnings(t *testing.T) {
 	w := buildCloseFlowWorld(t, client)
 	cfAddPlan(t, client, w, &w.ana.ID, "2026-01", cfPlanRules(500, nil))
 
-	// Primary reaches Oct 20, an unclassified client on Oct 5.
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "Bebidas", "Tarjeta", 100000, "2026-10-20", string(models.SourcePrimarySales))
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Misterio SA", "", "Efectivo", 50000, "2026-10-05", string(models.SourcePrimarySales))
 
@@ -221,7 +220,6 @@ func TestPeriodShowGuardrailWarnings(t *testing.T) {
 		t.Errorf("primary_max = %q, want 2026-10-20", g.PrimaryMaxDate)
 	}
 
-	// A secondary import lagging behind primary sales flips the warning.
 	secondary := client.Create(
 		factories.Import.For("workspace", w.fix.workspace).For("period", w.period),
 		func(m *models.Import) {
@@ -335,7 +333,6 @@ func TestUnclassifiedTaggingSavesRuleAndRecalcAppliesCategoryRate(t *testing.T) 
 	txn := cfAddTxn(t, client, w, w.imp, &w.ana, "Misterio SA", "", "Tarjeta", 100000, "2026-10-05", string(models.SourcePrimarySales))
 	tagURL := w.periodsURL(fmt.Sprintf("/%d/unclassified-tags", w.period.ID))
 
-	// Tagging as Unclassified itself is rejected.
 	client.ActingAs(&w.fix.owner).
 		From(w.showURL()).
 		Post(tagURL, url.Values{
@@ -463,7 +460,6 @@ func TestCloseBlockedWhenStaleAndWithoutCalculation(t *testing.T) {
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "", "Tarjeta", 100000, "2026-10-05", string(models.SourcePrimarySales))
 	closeURL := w.periodsURL(fmt.Sprintf("/%d/close", w.period.ID))
 
-	// No calculation yet: close must be blocked.
 	client.ActingAs(&w.fix.owner).
 		From(w.showURL()).
 		Post(closeURL, url.Values{}).
@@ -475,7 +471,6 @@ func TestCloseBlockedWhenStaleAndWithoutCalculation(t *testing.T) {
 
 	cfCalculate(t, client, w)
 
-	// Adjustment after calculate makes the draft stale.
 	client.ActingAs(&w.fix.owner).
 		Post(w.periodsURL(fmt.Sprintf("/%d/adjustments", w.period.ID)), url.Values{
 			"rep_id":       {strconv.FormatInt(w.ana.ID, 10)},
@@ -493,7 +488,6 @@ func TestCloseBlockedWhenStaleAndWithoutCalculation(t *testing.T) {
 		t.Fatal("stale period closed before recalculation")
 	}
 
-	// Recalculate, then delete the adjustment, recalculate again, close.
 	cfCalculate(t, client, w)
 	adj, err := model.Query[models.Adjustment]().WhereEq("period_id", w.period.ID).First(client.Context())
 	if err != nil {
@@ -517,7 +511,6 @@ func TestCloseFreezesStatementsAndBlocksAllMutations(t *testing.T) {
 	plan := cfAddPlan(t, client, w, &w.ana.ID, "2026-01", cfPlanRules(500, nil))
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "", "Tarjeta", 100000, "2026-10-05", string(models.SourcePrimarySales))
 
-	// Adjustment before close so the frozen statement carries it.
 	client.ActingAs(&w.fix.owner).
 		Post(w.periodsURL(fmt.Sprintf("/%d/adjustments", w.period.ID)), url.Values{
 			"rep_id":       {strconv.FormatInt(w.ana.ID, 10)},
@@ -552,7 +545,6 @@ func TestCloseFreezesStatementsAndBlocksAllMutations(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// Every mutation is blocked on a closed period.
 	client.ActingAs(&w.fix.owner).
 		From(w.showURL()).
 		Post(w.periodsURL(fmt.Sprintf("/%d/calculate", w.period.ID)), url.Values{}).
@@ -588,7 +580,6 @@ func TestCloseFreezesStatementsAndBlocksAllMutations(t *testing.T) {
 		AssertRedirectBackWithErrors("period").
 		AssertInvalid("period")
 
-	// Later plan edits and job attempts cannot mutate the frozen snapshot.
 	if err := model.Update(client.Context(), &plan, db.Values{
 		"split_bps":  5000,
 		"rules_json": db.NewJSON(cfPlanRules(9000, nil)),
@@ -680,7 +671,6 @@ func TestDestroyPeriodGuards(t *testing.T) {
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
 
-	// Period with an import cannot be deleted.
 	client.ActingAs(&w.fix.owner).
 		Delete(w.showURL()).
 		AssertForbidden()
@@ -699,7 +689,6 @@ func TestDestroyPeriodGuards(t *testing.T) {
 func TestMissingPlanBlocksCloseUntilPlanExists(t *testing.T) {
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
-	// Ana has a transaction but no plan in effect for 2026-10.
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "", "Tarjeta", 100000, "2026-10-05", string(models.SourcePrimarySales))
 
 	cfCalculate(t, client, w)
@@ -734,7 +723,6 @@ func TestCloseBlockedWhenTransactionAddedAfterCalculate(t *testing.T) {
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "", "Tarjeta", 100000, "2026-10-05", string(models.SourcePrimarySales))
 	cfCalculate(t, client, w)
 
-	// A late transaction (e.g. from a second import) stales the draft.
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Quiosco Norte", "", "Tarjeta", 20000, "2026-10-06", string(models.SourcePrimarySales))
 
 	client.ActingAs(&w.fix.owner).

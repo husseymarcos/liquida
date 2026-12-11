@@ -14,15 +14,8 @@ import (
 	"app/models"
 )
 
-// ErrStatementUnbalanced reports a statement whose frozen lines,
-// adjustments or groups do not reconcile to its frozen totals. Exports
-// refuse to render such a statement instead of publishing totals that
-// disagree with the snapshot.
 var ErrStatementUnbalanced = errors.New("actions: statement does not reconcile to its frozen totals")
 
-// StatementLineDetail is one frozen line resolved for display and
-// export: snapshot columns first, then the source transaction, then
-// the line description written at calculation time.
 type StatementLineDetail struct {
 	Line          models.StatementLine
 	OccurredOn    string
@@ -33,7 +26,6 @@ type StatementLineDetail struct {
 	GrossCents    *int64
 }
 
-// PreviousStatement is the nearest earlier statement for the same rep.
 type PreviousStatement struct {
 	YearMonth        string
 	GrossVolumeCents int64
@@ -41,8 +33,6 @@ type PreviousStatement struct {
 	NetPayoutCents   int64
 }
 
-// StatementReport bundles everything an audit export or PDF deck needs
-// for one frozen statement, with totals verified to the cent.
 type StatementReport struct {
 	Statement       models.Statement
 	Workspace       models.Workspace
@@ -55,8 +45,6 @@ type StatementReport struct {
 	Previous        *PreviousStatement
 }
 
-// LoadStatementReportByID loads a statement by ID and assembles its
-// verified export report.
 func LoadStatementReportByID(ctx context.Context, statementID int64) (StatementReport, error) {
 	statement, err := model.Find[models.Statement](ctx, statementID)
 	if err != nil {
@@ -65,9 +53,6 @@ func LoadStatementReportByID(ctx context.Context, statementID int64) (StatementR
 	return LoadStatementReport(ctx, statement)
 }
 
-// LoadStatementReport assembles the export report for a statement and
-// verifies that its lines, groups and adjustments reconcile to the
-// frozen statement totals.
 func LoadStatementReport(ctx context.Context, statement models.Statement) (StatementReport, error) {
 	report := StatementReport{Statement: statement}
 
@@ -125,8 +110,6 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 	return report, nil
 }
 
-// loadPreviousStatement finds the rep's statement in the nearest
-// earlier period of the workspace.
 func loadPreviousStatement(ctx context.Context, statement models.Statement, period models.Period) (*PreviousStatement, error) {
 	periods, err := model.Query[models.Period]().
 		WhereEq("workspace_id", statement.WorkspaceID).
@@ -171,11 +154,6 @@ func previousStatement(current models.Period, periods []models.Period, statement
 	}
 }
 
-// frozenLineDetails resolves frozen statement lines for display, export
-// and pacing. This is the one place the fallback policy lives: snapshot
-// columns first, then the source transaction (for rows calculated before
-// the snapshot columns existed), then the description written at
-// calculation time.
 func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.StatementLine) ([]StatementLineDetail, error) {
 	var txnIDs []int64
 	for _, line := range lines {
@@ -210,9 +188,6 @@ func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.St
 	return details, nil
 }
 
-// pacingLines converts resolved frozen lines into engine lines for
-// commission.Pace, skipping lines without a date, and returns the latest
-// day of the month present.
 func pacingLines(details []StatementLineDetail) ([]commission.Line, int) {
 	out := make([]commission.Line, 0, len(details))
 	throughDay := 0
@@ -237,10 +212,6 @@ func pacingLines(details []StatementLineDetail) ([]commission.Line, int) {
 	return out, throughDay
 }
 
-// VerifyStatementReport checks the frozen snapshot against itself: the
-// engine's balance invariant, the frozen adjustments against the
-// adjustments total, and the line gross amounts against the gross
-// volume, all to the exact cent.
 func VerifyStatementReport(report StatementReport) error {
 	stmt := report.Statement
 	lines := make([]models.StatementLine, len(report.Lines))
@@ -389,7 +360,6 @@ var monthNamesES = [...]string{
 	"julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
 }
 
-// PeriodLabelES renders a YYYY-MM period as "octubre de 2026".
 func PeriodLabelES(yearMonth string) string {
 	parts := strings.Split(yearMonth, "-")
 	if len(parts) != 2 {
@@ -402,7 +372,6 @@ func PeriodLabelES(yearMonth string) string {
 	return monthNamesES[month] + " de " + parts[0]
 }
 
-// IvaModeLabel is the Spanish label for an IVA mode.
 func IvaModeLabel(mode models.IvaMode) string {
 	switch mode {
 	case models.IvaIncluded:
@@ -414,7 +383,6 @@ func IvaModeLabel(mode models.IvaMode) string {
 	}
 }
 
-// IvaModeNote explains how the mode treated money bases.
 func IvaModeNote(mode models.IvaMode) string {
 	switch mode {
 	case models.IvaIncluded:
@@ -426,7 +394,6 @@ func IvaModeNote(mode models.IvaMode) string {
 	}
 }
 
-// CompanyRow is one rep's frozen totals in a period.
 type CompanyRow struct {
 	StatementID      int64  `json:"statement_id"`
 	RepID            int64  `json:"rep_id"`
@@ -439,9 +406,6 @@ type CompanyRow struct {
 	HasPDF           bool   `json:"has_pdf"`
 }
 
-// CompanySection groups company rows sharing one IVA mode. Subtotals
-// only ever sum rows within the same mode, so gross-of-IVA and
-// net-of-IVA figures are never silently added together.
 type CompanySection struct {
 	IvaMode          models.IvaMode `json:"iva_mode"`
 	Label            string         `json:"label"`
@@ -454,8 +418,6 @@ type CompanySection struct {
 	RepCount         int            `json:"rep_count"`
 }
 
-// BuildCompanySections groups rows by IVA mode in a fixed display order
-// (included, excluded, none), skipping empty modes.
 func BuildCompanySections(rows []CompanyRowWithMode) []CompanySection {
 	order := []models.IvaMode{models.IvaIncluded, models.IvaExcluded, models.IvaNone}
 	sections := make([]CompanySection, 0, len(order))
@@ -484,14 +446,11 @@ func BuildCompanySections(rows []CompanyRowWithMode) []CompanySection {
 	return sections
 }
 
-// CompanyRowWithMode carries a row's IVA mode alongside its totals.
 type CompanyRowWithMode struct {
 	CompanyRow
 	IvaMode models.IvaMode
 }
 
-// LoadCompanySections loads every statement of a period and groups the
-// rows by IVA mode with per-mode subtotals.
 func LoadCompanySections(ctx context.Context, workspace models.Workspace, period models.Period) ([]CompanySection, error) {
 	statements, err := model.Query[models.Statement]().
 		WhereEq("workspace_id", workspace.ID).

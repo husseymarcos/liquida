@@ -1,5 +1,3 @@
-// Package designsystem serves the living catalogue of Liquida's UI
-// primitives, for checking components outside the screens that use them.
 package designsystem
 
 import (

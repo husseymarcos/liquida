@@ -1,9 +1,3 @@
-// Package portal serves the public read-only rep portal at
-// /s/{token}: a rep views their own latest closed (and
-// in-progress) statements and downloads their PDF and audit CSV
-// without an admin login. The token is the only credential, so
-// lookup is exact-match only and every failure is a 404 that never
-// redirects to login and never reveals whether a rep exists.
 package portal
 
 import (
@@ -58,9 +52,6 @@ func notFound() *web.Response {
 	return noStore(web.Abort(http.StatusNotFound))
 }
 
-// resolveRep loads the rep for the {token} route parameter by exact
-// match. Unknown, revoked (rotated away or emptied), and inactive
-// reps all answer 404.
 func resolveRep(r *web.Request) (models.Rep, *web.Response) {
 	token := r.PathValue("token")
 	if token == "" {
@@ -81,23 +72,16 @@ func resolveRep(r *web.Request) (models.Rep, *web.Response) {
 	return rep, nil
 }
 
-// resolveStatement loads the {statement} route parameter and proves
-// it belongs to the token's rep in the rep's workspace. Any mismatch
-// is a 404, so one rep's token can never reach another rep's files.
 func resolveStatement(r *web.Request, rep models.Rep) (models.Statement, *web.Response) {
-	id, err := r.PathInt("statement")
-	if err != nil {
-		return models.Statement{}, notFound()
-	}
-	stmt, err := model.Find[models.Statement](r, id)
+	stmt, err := model.Query[models.Statement]().
+		WhereEq("workspace_id", rep.WorkspaceID).
+		WhereEq("rep_id", rep.ID).
+		FromRoute(r, "statement")
 	if err != nil {
 		if db.IsNotFound(err) {
 			return models.Statement{}, notFound()
 		}
 		return models.Statement{}, noStore(web.Fail(err))
-	}
-	if stmt.WorkspaceID != rep.WorkspaceID || stmt.RepID != rep.ID {
-		return models.Statement{}, notFound()
 	}
 	return stmt, nil
 }
@@ -133,7 +117,6 @@ func toStatementProp(token string, stmt *actions.PortalStatement) *statementProp
 	}
 }
 
-// Show renders the rep's portal page.
 func Show(r *web.Request) *web.Response {
 	rep, resp := resolveRep(r)
 	if resp != nil {
@@ -169,9 +152,6 @@ func Show(r *web.Request) *web.Response {
 	}))
 }
 
-// AuditCSV streams the line-by-line audit export for the rep's own
-// statement, verified against its frozen snapshot by the same
-// loader the admin export uses.
 func AuditCSV(r *web.Request) *web.Response {
 	rep, resp := resolveRep(r)
 	if resp != nil {
@@ -195,10 +175,6 @@ func AuditCSV(r *web.Request) *web.Response {
 	return noStore(web.Attachment(name, bytes.NewReader(data)))
 }
 
-// ShowPDF serves the branded PDF deck for the rep's own statement.
-// A previously rendered file is downloaded as stored; otherwise the
-// deck is rendered on the spot from the frozen snapshot, so the
-// portal never enqueues work behind the token.
 func ShowPDF(r *web.Request) *web.Response {
 	rep, resp := resolveRep(r)
 	if resp != nil {

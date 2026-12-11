@@ -1,5 +1,3 @@
-// Package actions holds the period calculation and close operations
-// shared by the periods handlers and the CalculatePeriodJob.
 package actions
 
 import (
@@ -19,14 +17,10 @@ import (
 	"app/models"
 )
 
-// ErrPeriodClosed reports an attempt to mutate a closed period.
 var ErrPeriodClosed = errors.New("actions: period is closed")
 
-// ErrCloseBlocked reports that the hard pre-close checks failed. The
-// wrapped Guardrails describe every blocker.
 var ErrCloseBlocked = errors.New("actions: period close blocked")
 
-// CloseBlockedError carries the human-readable blockers for a close.
 type CloseBlockedError struct {
 	Message string
 	Report  Guardrails
@@ -36,8 +30,6 @@ func (e *CloseBlockedError) Error() string { return e.Message }
 
 func (e *CloseBlockedError) Unwrap() error { return ErrCloseBlocked }
 
-// GuardrailWarning is one pre-close finding shown on the period page and
-// persisted on the period at calculate/close time.
 type GuardrailWarning struct {
 	Code             string   `json:"code"`
 	Message          string   `json:"message"`
@@ -48,8 +40,6 @@ type GuardrailWarning struct {
 	SecondaryMaxDate string   `json:"secondary_max_date,omitempty"`
 }
 
-// UnclassifiedSubject groups unclassified transactions by client name for
-// the inbox.
 type UnclassifiedSubject struct {
 	Subject          string  `json:"subject"`
 	ClientName       string  `json:"client_name"`
@@ -59,8 +49,6 @@ type UnclassifiedSubject struct {
 	RepIDs           []int64 `json:"rep_ids"`
 }
 
-// SummaryGroup is the persisted per-category/method subtotal stored on a
-// statement's summary_json.
 type SummaryGroup struct {
 	Category        string `json:"category"`
 	PaymentMethod   string `json:"payment_method"`
@@ -70,10 +58,6 @@ type SummaryGroup struct {
 	CommissionCents int64  `json:"commission_cents"`
 }
 
-// StatementSummary is the summary_json frozen onto a statement at
-// calculation time: group subtotals, the rate-base volume and the manual
-// adjustments its totals were built from. Readers use it instead of the
-// live adjustments table.
 type StatementSummary struct {
 	Groups            []SummaryGroup       `json:"groups"`
 	BaseVolumeCents   int64                `json:"base_volume_cents"`
@@ -82,16 +66,12 @@ type StatementSummary struct {
 	Adjustments       []SnapshotAdjustment `json:"adjustments"`
 }
 
-// SnapshotAdjustment is one manual adjustment frozen into a statement
-// summary at calculation time.
 type SnapshotAdjustment struct {
 	AmountCents  int64  `json:"amount_cents"`
 	Reason       string `json:"reason"`
 	AdjustmentID int64  `json:"adjustment_id"`
 }
 
-// ReadSummary parses a statement's frozen summary. Its slices are never
-// nil, and an unreadable summary reads as empty.
 func ReadSummary(stored db.JSON[map[string]any]) StatementSummary {
 	var summary StatementSummary
 	if raw, err := json.Marshal(stored.V); err == nil {
@@ -108,7 +88,6 @@ func ReadSummary(stored db.JSON[map[string]any]) StatementSummary {
 	return summary
 }
 
-// Guardrails is the live pre-close report for a period.
 type Guardrails struct {
 	Balanced              bool                  `json:"balanced"`
 	HasStatements         bool                  `json:"has_statements"`
@@ -172,10 +151,6 @@ func loadEnginePlans(ctx context.Context, workspaceID int64) ([]commission.Plan,
 	return enginePlans, nil
 }
 
-// transactionAnalysis is what a period's transactions say before any
-// statement exists: each transaction's resolved category, the
-// unclassified inbox, coverage of the primary and secondary exports, and
-// how many rows have no rep.
 type transactionAnalysis struct {
 	categories        map[int64]string
 	inbox             []UnclassifiedSubject
@@ -296,10 +271,6 @@ func analyzeTransactions(txns []models.Transaction, categorizer *commission.Cate
 	return a
 }
 
-// periodWarnings is the one ordered list of pre-close warnings, shown
-// live on the period page and persisted at calculate and close time:
-// unclassified items, reps without a plan, rows without a rep, then
-// export coverage.
 func periodWarnings(a transactionAnalysis, missingPlanCount int) []GuardrailWarning {
 	warnings := []GuardrailWarning{}
 	if a.unclassifiedCount > 0 {

@@ -101,7 +101,7 @@ func TestDaysInMonth(t *testing.T) {
 		want      int
 		wantErr   bool
 	}{
-		{"2024-02", 29, false}, // leap year
+		{"2024-02", 29, false},
 		{"2025-02", 28, false},
 		{"2025-04", 30, false},
 		{"2025-01", 31, false},

@@ -16,11 +16,6 @@ import (
 	"app/models"
 )
 
-// RenderStatementPDFJob renders the branded PDF deck and the audit
-// CSV snapshot for one frozen statement and stores both files,
-// recording their paths on the statement. Rendering is idempotent:
-// a retry overwrites the same paths with the same bytes because the
-// statement snapshot never changes.
 type RenderStatementPDFJob struct {
 	StatementID int64
 }
@@ -73,9 +68,6 @@ func (j RenderStatementPDFJob) Handle(ctx context.Context) error {
 	})
 }
 
-// Failed leaves any previously rendered files in place: they were
-// rendered from the same frozen snapshot, so they stay correct even
-// when a re-render exhausts its retries.
 func (RenderStatementPDFJob) Failed(ctx context.Context, err error) error {
 	return nil
 }

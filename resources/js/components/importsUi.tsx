@@ -3,7 +3,6 @@ import type { ReactNode } from 'react';
 import { Badge } from './system';
 import type { Tone } from './system';
 
-/** Inline field error text, matching the shared ui kit's Field errors. */
 export function FieldError({ children }: { children?: ReactNode }) {
     if (!children) {
         return null;
@@ -25,7 +24,6 @@ const importLabels: Record<string, string> = {
     failed: 'Falló',
 };
 
-/** Import run status (pending/processing/completed/failed). */
 export function ImportStatusPill({ status }: { status: string }) {
     return <Badge tone={importTones[status] ?? 'neutral'}>{importLabels[status] ?? status}</Badge>;
 }

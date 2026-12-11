@@ -14,10 +14,6 @@ import (
 	"app/tests"
 )
 
-// buildDashboardWorld seeds a closed October and an in-review November:
-//
-//	October:  Ana Software 1.000,00 @10% = 100,00; Beto Hardware 2.000,00 @5% = 100,00
-//	November: Ana Software 2.000,00 @10% = 200,00; Beto Hardware 1.000,00 @5% =  50,00
 func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(string) actions.Dashboard, *laraveltest.Client) {
 	t.Helper()
 	client := tests.New(t)
@@ -86,7 +82,6 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 	if totals.PreviousCommissionCents == nil || *totals.PreviousCommissionCents != 20000 {
 		t.Errorf("previous commission = %v, want 20000", totals.PreviousCommissionCents)
 	}
-	// November is in progress, so it compares days 1–3 of each month.
 	if !totals.SameDays || totals.CommissionChangeBps == nil || *totals.CommissionChangeBps != 2500 {
 		t.Errorf("commission change = %v (same days %v), want +2500 bps over the same days", totals.CommissionChangeBps, totals.SameDays)
 	}
@@ -101,7 +96,6 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 		t.Errorf("categories = %+v, want Software first at 80%%", dash.Categories)
 	}
 
-	// Through day 3 of a 30-day month: 250,00 * 30 / 3.
 	if dash.Pacing == nil || dash.Pacing.ThroughDay != 3 || dash.Pacing.DaysInMonth != 30 || dash.Pacing.ProjectedCommissionCents != 250000 {
 		t.Errorf("pacing = %+v, want day 3 of 30 projecting 2.500,00", dash.Pacing)
 	}
@@ -166,10 +160,6 @@ func TestSignedInHomeAndLoginLandOnDashboard(t *testing.T) {
 		AssertRedirect(dashboard)
 }
 
-// TestDashboardReadsLegacyLinesThroughTheSourceTransaction covers lines
-// frozen before the snapshot columns existed: the dashboard falls back
-// to the source transaction like every other statement reader, instead
-// of dropping the lines from pacing and categories.
 func TestDashboardReadsLegacyLinesThroughTheSourceTransaction(t *testing.T) {
 	_, november, load, client := buildDashboardWorld(t)
 	before := load("")

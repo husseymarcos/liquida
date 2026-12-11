@@ -208,7 +208,6 @@ func TestPlanValidationErrors(t *testing.T) {
 		})
 	}
 
-	// Only the pre-existing factory plan remains: every invalid case was rejected.
 	client.AssertDatabaseCount("commission_plans", 1)
 }
 
@@ -238,7 +237,6 @@ func TestNewerPlanNeverMutatesClosedPeriod(t *testing.T) {
 		s.Status = models.StatementFinal
 	})
 
-	// Add a newer plan for the same rep.
 	client.ActingAs(&own.owner).
 		Post(workspaceURL(own.workspace.ID, "/plans"), planFormValues(url.Values{
 			"name":       {"Plan noviembre"},
@@ -247,7 +245,6 @@ func TestNewerPlanNeverMutatesClosedPeriod(t *testing.T) {
 		})).
 		AssertRedirect(workspaceURL(own.workspace.ID, "/plans"))
 
-	// Edit the October plan's split and name.
 	client.ActingAs(&own.owner).
 		Patch(workspaceURL(own.workspace.ID, fmt.Sprintf("/plans/%d", planV1.ID)), planFormValues(url.Values{
 			"name":       {"Plan octubre (corregido)"},
@@ -326,13 +323,11 @@ func TestPlansAreWorkspaceScopedAndGuardedDeletes(t *testing.T) {
 		Post(workspaceURL(own.workspace.ID, "/plans"), planFormValues(nil)).
 		AssertForbidden()
 
-	// A plan already used by a statement cannot be deleted.
 	client.ActingAs(&own.owner).
 		Delete(workspaceURL(own.workspace.ID, fmt.Sprintf("/plans/%d", referencedPlan.ID))).
 		AssertForbidden()
 	client.AssertDatabaseHas("commission_plans", db.Values{"id": referencedPlan.ID})
 
-	// An unreferenced plan can.
 	client.ActingAs(&own.owner).
 		Delete(workspaceURL(own.workspace.ID, fmt.Sprintf("/plans/%d", plan.ID))).
 		AssertRedirect(workspaceURL(own.workspace.ID, "/plans"))

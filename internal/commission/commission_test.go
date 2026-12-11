@@ -161,9 +161,6 @@ func TestCalculatePromoAndAdjustments(t *testing.T) {
 }
 
 func TestCalculatePerLineRoundingHasNoDrift(t *testing.T) {
-	// Each line: round(101 * 333 / 10_000) = round(3.3633) = 3 cents.
-	// Ten lines must total exactly 30 (per-line rounding), never the
-	// 34 a float sum-then-round would produce.
 	var txs []Transaction
 	for i := 0; i < 10; i++ {
 		txs = append(txs, Transaction{Ref: "t", GrossCents: 101, OccurredOn: day(10, 3)})
@@ -179,8 +176,6 @@ func TestCalculatePerLineRoundingHasNoDrift(t *testing.T) {
 		t.Errorf("total commission = %d, want 30", stmt.CommissionCents)
 	}
 
-	// Negative (credit-note) lines round half away from zero too:
-	// -1050 at 5% = -52.5 -> -53.
 	neg := mustCalculate(t, CalculateInput{
 		Plan:         Plan{ID: "p1", ValidFrom: "2025-01", IVAMode: IVANone, DefaultRateBps: 500},
 		YearMonth:    "2025-10",
@@ -218,8 +213,6 @@ func TestVersionedPlanSwitchBetweenConsecutiveMonths(t *testing.T) {
 		}
 	}
 
-	// Calculating October with the November plan must fail loudly
-	// instead of silently applying a not-yet-effective rate.
 	november, _ := ResolvePlan(plans, "2025-11", "")
 	if _, err := Calculate(CalculateInput{Plan: november, YearMonth: "2025-10", Transactions: tx}); !errors.Is(err, ErrInvalidPlan) {
 		t.Errorf("future plan in October: err = %v, want ErrInvalidPlan", err)
@@ -242,8 +235,6 @@ func TestCalculateUnclassifiedAndErrors(t *testing.T) {
 		t.Errorf("unclassified count/commission = %d/%d, want 1/1000 (default rate still applies)", stmt.UnclassifiedCount, stmt.CommissionCents)
 	}
 
-	// A workspace-default plan still stamps the statement rep from the
-	// input, and a foreign transaction is rejected against it.
 	repStmt := mustCalculate(t, CalculateInput{
 		Plan: plan, YearMonth: "2025-10", RepID: "rep-1",
 		Transactions: []Transaction{{RepID: "rep-1", GrossCents: 10000, OccurredOn: day(10, 1)}},

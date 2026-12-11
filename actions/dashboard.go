@@ -13,16 +13,10 @@ import (
 	"app/models"
 )
 
-// dashboardPeriodChips is how many recent periods the dashboard offers
-// as quick switches.
 const dashboardPeriodChips = 4
 
-// dashboardActivity caps the activity feed.
 const dashboardActivity = 4
 
-// Dashboard is the workspace home: one period's payout picture plus the
-// recent activity around it. Every amount comes from calculated
-// statements, never recomputed here.
 type Dashboard struct {
 	Periods    []DashboardPeriod   `json:"periods"`
 	Period     *DashboardPeriod    `json:"period"`
@@ -43,24 +37,19 @@ type DashboardPeriod struct {
 }
 
 type DashboardTotals struct {
-	NetPayoutCents   int64 `json:"net_payout_cents"`
-	CommissionCents  int64 `json:"commission_cents"`
-	AdjustmentsCents int64 `json:"adjustments_cents"`
-	GrossCents       int64 `json:"gross_cents"`
-	RepCount         int   `json:"rep_count"`
-	TransactionCount int   `json:"transaction_count"`
-	// Previous* are the prior period's totals, nil when there is none.
+	NetPayoutCents          int64   `json:"net_payout_cents"`
+	CommissionCents         int64   `json:"commission_cents"`
+	AdjustmentsCents        int64   `json:"adjustments_cents"`
+	GrossCents              int64   `json:"gross_cents"`
+	RepCount                int     `json:"rep_count"`
+	TransactionCount        int     `json:"transaction_count"`
 	PreviousLabel           *string `json:"previous_label"`
 	PreviousCommissionCents *int64  `json:"previous_commission_cents"`
 	CommissionChangeBps     *int64  `json:"commission_change_bps"`
 	GrossChangeBps          *int64  `json:"gross_change_bps"`
-	// SameDays marks changes measured over the same days of the
-	// previous month because the selected month is still in progress.
-	SameDays bool `json:"same_days"`
+	SameDays                bool    `json:"same_days"`
 }
 
-// DashboardPacing projects an in-progress month from the days imported
-// so far, comparing against the same days of the previous month.
 type DashboardPacing struct {
 	ThroughDay               int    `json:"through_day"`
 	DaysInMonth              int    `json:"days_in_month"`
@@ -100,9 +89,6 @@ type DashboardActivity struct {
 	At          time.Time `json:"at"`
 }
 
-// LoadDashboard builds the dashboard for one workspace period. A zero
-// periodID picks the most recent period. It returns an empty dashboard
-// when the workspace has no periods yet.
 func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int64) (Dashboard, error) {
 	periods, err := model.Query[models.Period]().
 		WhereEq("workspace_id", workspace.ID).
@@ -133,11 +119,9 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 	for i := 0; i < len(periods) && i < dashboardPeriodChips; i++ {
 		dash.Periods = append(dash.Periods, toDashboardPeriod(periods[i]))
 	}
-	// Keep an older selected period reachable from the chips.
 	if selected >= dashboardPeriodChips {
 		dash.Periods = append(dash.Periods, toDashboardPeriod(periods[selected]))
 	}
-	// Chips read oldest to newest, left to right.
 	sort.SliceStable(dash.Periods, func(i, j int) bool { return dash.Periods[i].YearMonth < dash.Periods[j].YearMonth })
 
 	period := periods[selected]
@@ -205,8 +189,6 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 		if err != nil {
 			return Dashboard{}, err
 		}
-		// A month in progress compares against the same days of the
-		// previous month, not its full total.
 		if dash.Pacing != nil {
 			dash.Totals.CommissionChangeBps = dash.Pacing.CommissionChangeBps
 			dash.Totals.GrossChangeBps = gross
@@ -297,7 +279,6 @@ func summarizeStatements(statements []models.Statement, repByID map[int64]models
 func commissionByCategory(lines []StatementLineDetail, totalCents int64) []DashboardCategory {
 	byName := map[string]int64{}
 	for _, line := range lines {
-		// Adjustment lines carry no transaction and no category.
 		if line.Line.TransactionID == nil {
 			continue
 		}
@@ -323,7 +304,6 @@ func commissionByCategory(lines []StatementLineDetail, totalCents int64) []Dashb
 	return categories
 }
 
-// shareBps is part/total in basis points, rounded half up. Display only.
 func shareBps(part, total int64) int64 {
 	if total <= 0 || part <= 0 {
 		return 0

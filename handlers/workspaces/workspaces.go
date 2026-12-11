@@ -1,5 +1,3 @@
-// Package workspaces serves the workspace home: the commission
-// dashboard for one period.
 package workspaces
 
 import (
@@ -42,8 +40,6 @@ func Show(r *web.Request) *web.Response {
 	})
 }
 
-// Home sends a signed-in user to their first workspace, or nil when
-// they belong to none.
 func Home(r *web.Request) *web.Response {
 	user := r.User[models.User]()
 	if user == nil {

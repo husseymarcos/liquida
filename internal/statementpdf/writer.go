@@ -13,8 +13,6 @@ import (
 //go:embed assets/liquida-icon.png
 var logoPNG []byte
 
-// pdfWriter numbers objects and serialises them with a cross-reference table.
-// Page content streams stay uncompressed so rendered totals remain greppable.
 type pdfWriter struct {
 	objs    []pdfObject
 	fontIDs map[string]int
@@ -69,7 +67,6 @@ func deflate(data []byte) []byte {
 	return out.Bytes()
 }
 
-// logoObject embeds the app icon as an RGB image with an alpha soft mask.
 func logoObject(w *pdfWriter) int {
 	img, err := png.Decode(bytes.NewReader(logoPNG))
 	if err != nil {
@@ -90,8 +87,6 @@ func logoObject(w *pdfWriter) int {
 	return w.add(fmt.Sprintf("/Type /XObject /Subtype /Image /ColorSpace /DeviceRGB %s /SMask %d 0 R", size, mask), deflate(rgb))
 }
 
-// assemble writes fonts, the logo, a shared resource dictionary and one
-// page per content stream, stamping each page's footer.
 func (b *builder) assemble(footer func(page, total int) string) []byte {
 	w := &pdfWriter{fontIDs: map[string]int{}}
 	catalog := w.reserve()
