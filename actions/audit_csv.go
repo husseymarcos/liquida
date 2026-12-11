@@ -63,7 +63,7 @@ func AuditCSV(report StatementReport) ([]byte, error) {
 			line.Description,
 			gross,
 			strconv.FormatInt(line.BaseCents, 10),
-			strconv.Itoa(line.RateBps),
+			strconv.Itoa(line.EffectiveRateBps),
 			strconv.Itoa(line.PromoBps),
 			strconv.Itoa(line.SplitBps),
 			string(stmt.IvaMode),

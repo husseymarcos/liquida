@@ -371,7 +371,7 @@ func paceLines(lines []models.StatementLine) ([]commission.Line, int) {
 			OccurredOn:      line.OccurredOn.In(locUTC()),
 			GrossCents:      gross,
 			BaseCents:       line.BaseCents,
-			RateBps:         line.RateBps,
+			RateBps:         line.EffectiveRateBps,
 			CommissionCents: line.CommissionCents,
 		})
 	}

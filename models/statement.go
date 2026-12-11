@@ -15,6 +15,14 @@ const (
 	StatementFinal StatementStatus = "final"
 )
 
+// Label is the status as admins and reps read it, on screen and in the PDF.
+func (s StatementStatus) Label() string {
+	if s == StatementFinal {
+		return "Período cerrado"
+	}
+	return "Borrador"
+}
+
 type Statement struct {
 	ID               int64                   `json:"id"`
 	WorkspaceID      int64                   `json:"workspace_id"`

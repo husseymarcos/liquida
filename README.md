@@ -38,7 +38,7 @@ Las pymes con equipos de venta a comisión quedan atrapadas entre planillas frá
 - [`AGENTS.md`](AGENTS.md): convenciones del framework, comandos, invariantes de dominio y skills de Laravel Go incluidas (`.agents/skills/`).
 - [`docs/PRODUCT_SPEC.md`](docs/PRODUCT_SPEC.md): alcance del producto, clientes objetivo, capacidades del MVP, fuera de alcance y hoja de ruta por fases.
 - [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md): modelo de datos, organización de paquetes, invariantes de dinero y conciliación, y checklist de verificación de PRs.
-- [`docs/BRAND.md`](docs/BRAND.md): identidad visual en español primero, paleta `#5BDCF0`, dirección del delfín mascota y tipografía Inter con cifras tabulares para montos.
+- [`docs/BRAND.md`](docs/BRAND.md): identidad visual en español primero, paleta `#5BDCF0`, dirección del delfín mascota y tipografía Geist con cifras tabulares para montos.
 - [`resources/images/liquida-icon.webp`](resources/images/liquida-icon.webp): ícono de la app Liquida en vidrio esmerilado.
 - **GitHub Issues**: porciones de implementación ordenadas para cada fase de la hoja de ruta.
 

@@ -46,7 +46,7 @@ export function ErrorSummary({ errors }: { errors: Record<string, string> }) {
     }
 
     return (
-        <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800 shadow-[0_0_0_1px_rgb(240_85_90/0.25)]">
+        <div className="rounded-2xl bg-red-50 px-4 py-3 text-sm text-red-800 ring-1 ring-alert/25">
             <ul className="list-inside list-disc">
                 {messages.map((message, index) => (
                     <li key={index}>{message}</li>

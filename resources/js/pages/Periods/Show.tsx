@@ -598,7 +598,7 @@ function StatementsCard({
                                     <span className="font-mono text-sm text-muted">({stmt.rep_code})</span>
                                 </p>
                                 <StatusPill tone={stmt.status === 'final' ? 'ok' : 'neutral'}>
-                                    {stmt.status === 'final' ? 'Congelada' : 'Borrador'}
+                                    {stmt.status_label}
                                 </StatusPill>
                             </header>
                             <dl className="grid gap-2 px-4 py-3 text-sm sm:grid-cols-4">

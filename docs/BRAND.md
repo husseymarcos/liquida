@@ -43,7 +43,7 @@ Direction approved for now; artwork is placeholder-grade and must be redrawn pro
 
 ## Typography
 
-- **Inter** for product UI and PDF data: tabular figures for money columns, full Latin-extended Spanish support. Working assumption from the approved mockups; still open to a deliberate change.
+- **Geist** for product UI and the statement PDF (the PDF embeds Geist Regular and Medium, OFL): tabular figures for money columns, full Latin-extended Spanish support.
 - Money always uses tabular numerals and LATAM formatting (`$ 1.234.567,89`: dot thousands, comma decimals). Never floating-point rendering of stored cents.
 
 ## Layout rules (from the approved mockup)
@@ -63,6 +63,4 @@ Direction approved for now; artwork is placeholder-grade and must be redrawn pro
 
 1. **Tagline:** undecided. Working placeholder in mockups: "Cada centavo, comprobado."
 2. **Logo refinement:** commission/redraw the front-facing dolphin professionally; run INPI trademark search first.
-3. **Typeface confirmation:** Inter is assumed; confirm or pick an alternative with tabular figures.
-4. **PDF cover:** layout follows the dashboard system; detailed cover composition not yet designed (issue #6).
-5. **Motion:** dolphin leap/branding motion not yet specified beyond "joyful in brand moments, calm around money."
+3. **Motion:** dolphin leap/branding motion not yet specified beyond "joyful in brand moments, calm around money."
