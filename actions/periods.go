@@ -8,7 +8,6 @@ import (
 	"errors"
 	"fmt"
 	"sort"
-	"strconv"
 	"strings"
 
 	"go.laravel.com/date"
@@ -177,80 +176,6 @@ func loadCategorizer(ctx context.Context, workspaceID int64) (*commission.Catego
 	return categorizer, nil
 }
 
-type storedRateRule struct {
-	PaymentMethod string `json:"payment_method"`
-	Category      string `json:"category"`
-	RateBps       int    `json:"rate_bps"`
-	SplitBps      *int   `json:"split_bps"`
-}
-
-type storedPromo struct {
-	PaymentMethod string `json:"payment_method"`
-	Category      string `json:"category"`
-	ExtraBps      int    `json:"extra_bps"`
-	StartDate     string `json:"start_date"`
-	EndDate       string `json:"end_date"`
-}
-
-type storedPlanRules struct {
-	DefaultRateBps int              `json:"default_rate_bps"`
-	RateRules      []storedRateRule `json:"rate_rules"`
-	Promos         []storedPromo    `json:"promos"`
-}
-
-func planRulesFromJSON(stored db.JSON[map[string]any]) storedPlanRules {
-	raw, err := json.Marshal(stored.V)
-	if err != nil {
-		return storedPlanRules{}
-	}
-	var rules storedPlanRules
-	if err := json.Unmarshal(raw, &rules); err != nil {
-		return storedPlanRules{}
-	}
-	if rules.RateRules == nil {
-		rules.RateRules = []storedRateRule{}
-	}
-	if rules.Promos == nil {
-		rules.Promos = []storedPromo{}
-	}
-	return rules
-}
-
-func toEnginePlan(plan models.CommissionPlan) commission.Plan {
-	rules := planRulesFromJSON(plan.RulesJSON)
-
-	engine := commission.Plan{
-		ID:             strconv.FormatInt(plan.ID, 10),
-		ValidFrom:      plan.ValidFrom,
-		IVAMode:        commission.IVAMode(plan.IvaMode),
-		IVARateBps:     plan.IvaRateBps,
-		DefaultRateBps: rules.DefaultRateBps,
-	}
-	split := plan.SplitBps
-	engine.SplitBps = &split
-	if plan.RepID != nil {
-		engine.RepID = strconv.FormatInt(*plan.RepID, 10)
-	}
-	for _, rule := range rules.RateRules {
-		engine.RateRules = append(engine.RateRules, commission.RateRule{
-			PaymentMethod: rule.PaymentMethod,
-			Category:      rule.Category,
-			RateBps:       rule.RateBps,
-			SplitBps:      rule.SplitBps,
-		})
-	}
-	for _, promo := range rules.Promos {
-		engine.Promos = append(engine.Promos, commission.Promo{
-			PaymentMethod: promo.PaymentMethod,
-			Category:      promo.Category,
-			ExtraBps:      promo.ExtraBps,
-			StartDate:     promo.StartDate,
-			EndDate:       promo.EndDate,
-		})
-	}
-	return engine
-}
-
 func loadEnginePlans(ctx context.Context, workspaceID int64) ([]commission.Plan, error) {
 	plans, err := model.Query[models.CommissionPlan]().
 		WhereEq("workspace_id", workspaceID).
@@ -262,7 +187,7 @@ func loadEnginePlans(ctx context.Context, workspaceID int64) ([]commission.Plan,
 	}
 	enginePlans := make([]commission.Plan, len(plans))
 	for i, plan := range plans {
-		enginePlans[i] = toEnginePlan(plan)
+		enginePlans[i] = EnginePlan(plan)
 	}
 	return enginePlans, nil
 }

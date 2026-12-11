@@ -1,30 +1,25 @@
 package plans
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/shared"
 	"app/models"
 )
 
-// RateRuleInput is one scoped rate: a payment method and/or a category
-// with its commission rate, optionally overriding the plan split.
-type RateRuleInput struct {
-	PaymentMethod string `json:"payment_method"`
-	Category      string `json:"category"`
-	RateBps       int    `json:"rate_bps"`
-	SplitBps      *int   `json:"split_bps"`
-}
+// RateRuleInput is the form's scoped rate: a payment method and/or a
+// category with its commission rate, optionally overriding the plan
+// split.
+type RateRuleInput actions.PlanRateRule
 
 func (f *RateRuleInput) Rules() validation.Rules {
 	return validation.For(f,
@@ -35,14 +30,9 @@ func (f *RateRuleInput) Rules() validation.Rules {
 	)
 }
 
-// PromoInput is an additive bonus rate over an optional date range.
-type PromoInput struct {
-	PaymentMethod string `json:"payment_method"`
-	Category      string `json:"category"`
-	ExtraBps      int    `json:"extra_bps"`
-	StartDate     string `json:"start_date"`
-	EndDate       string `json:"end_date"`
-}
+// PromoInput is the form's additive bonus rate over an optional date
+// range.
+type PromoInput actions.PlanPromo
 
 func (f *PromoInput) Rules() validation.Rules {
 	return validation.For(f,
@@ -113,52 +103,6 @@ func (f *PlanForm) Rules() validation.Rules {
 	)
 }
 
-// storedRules is the rules_json shape: everything about a plan that is
-// not a dedicated column.
-type storedRules struct {
-	DefaultRateBps int             `json:"default_rate_bps"`
-	RateRules      []RateRuleInput `json:"rate_rules"`
-	Promos         []PromoInput    `json:"promos"`
-}
-
-func normalize(rules storedRules) storedRules {
-	if rules.RateRules == nil {
-		rules.RateRules = []RateRuleInput{}
-	}
-	if rules.Promos == nil {
-		rules.Promos = []PromoInput{}
-	}
-	return rules
-}
-
-func toJSON(rules storedRules) (db.JSON[map[string]any], error) {
-	raw, err := json.Marshal(normalize(rules))
-	if err != nil {
-		return db.JSON[map[string]any]{}, err
-	}
-
-	var asMap map[string]any
-	if err := json.Unmarshal(raw, &asMap); err != nil {
-		return db.JSON[map[string]any]{}, err
-	}
-
-	return db.NewJSON(asMap), nil
-}
-
-func fromJSON(stored db.JSON[map[string]any]) storedRules {
-	raw, err := json.Marshal(stored.V)
-	if err != nil {
-		return normalize(storedRules{})
-	}
-
-	var rules storedRules
-	if err := json.Unmarshal(raw, &rules); err != nil {
-		return normalize(storedRules{})
-	}
-
-	return normalize(rules)
-}
-
 // planProp is the plan shape sent to Inertia pages, with rules_json
 // unpacked into typed fields the form can bind directly.
 type planProp struct {
@@ -176,7 +120,7 @@ type planProp struct {
 }
 
 func toProp(plan models.CommissionPlan) planProp {
-	rules := fromJSON(plan.RulesJSON)
+	rules := actions.ReadPlanRules(plan.RulesJSON)
 
 	prop := planProp{
 		ID:             plan.ID,
@@ -187,8 +131,14 @@ func toProp(plan models.CommissionPlan) planProp {
 		IvaRateBps:     plan.IvaRateBps,
 		SplitBps:       plan.SplitBps,
 		DefaultRateBps: rules.DefaultRateBps,
-		RateRules:      rules.RateRules,
-		Promos:         rules.Promos,
+		RateRules:      make([]RateRuleInput, len(rules.RateRules)),
+		Promos:         make([]PromoInput, len(rules.Promos)),
+	}
+	for i, rule := range rules.RateRules {
+		prop.RateRules[i] = RateRuleInput(rule)
+	}
+	for i, promo := range rules.Promos {
+		prop.Promos[i] = PromoInput(promo)
 	}
 	if plan.Rep != nil {
 		name := plan.Rep.Name
@@ -298,14 +248,24 @@ func checkPlanSemantics(r *web.Request, workspace models.Workspace, form PlanFor
 	return nil
 }
 
-func applyForm(plan *models.CommissionPlan, form PlanForm) error {
-	rulesJSON, err := toJSON(storedRules{
+// applyForm writes the form onto the plan. The result must pass the
+// engine's own plan validation, so a saved plan always calculates; the
+// form rules above give the field-level messages first.
+func applyForm(plan *models.CommissionPlan, form PlanForm) *web.Response {
+	rules := actions.PlanRules{
 		DefaultRateBps: form.DefaultRateBps,
-		RateRules:      form.RateRules,
-		Promos:         form.Promos,
-	})
+		RateRules:      make([]actions.PlanRateRule, len(form.RateRules)),
+		Promos:         make([]actions.PlanPromo, len(form.Promos)),
+	}
+	for i, rule := range form.RateRules {
+		rules.RateRules[i] = actions.PlanRateRule(rule)
+	}
+	for i, promo := range form.Promos {
+		rules.Promos[i] = actions.PlanPromo(promo)
+	}
+	rulesJSON, err := rules.JSON()
 	if err != nil {
-		return err
+		return web.Fail(err)
 	}
 
 	plan.Name = form.Name
@@ -316,6 +276,9 @@ func applyForm(plan *models.CommissionPlan, form PlanForm) error {
 	plan.SplitBps = form.SplitBps
 	plan.RulesJSON = rulesJSON
 
+	if err := actions.EnginePlan(*plan).Validate(); err != nil {
+		return web.Invalid("name", "El plan no se puede calcular con estas tasas, reparto o promociones. Revisalos.")
+	}
 	return nil
 }
 
@@ -392,8 +355,8 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	plan := models.CommissionPlan{WorkspaceID: workspace.ID}
-	if err := applyForm(&plan, form); err != nil {
-		return web.Fail(err)
+	if resp := applyForm(&plan, form); resp != nil {
+		return resp
 	}
 	if err := model.Create(r, &plan); err != nil {
 		return web.Fail(err)
@@ -447,8 +410,8 @@ func Update(r *web.Request) *web.Response {
 		return resp
 	}
 
-	if err := applyForm(&plan, form); err != nil {
-		return web.Fail(err)
+	if resp := applyForm(&plan, form); resp != nil {
+		return resp
 	}
 	if err := model.Save(r, &plan); err != nil {
 		return web.Fail(err)
