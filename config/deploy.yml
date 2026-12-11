@@ -16,8 +16,8 @@ servers:
 proxy:
     ssl: true
     hosts:
-        - <%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.co") %>
-        - www.<%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.co") %>
+        - <%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.click") %>
+        - www.<%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.click") %>
     healthcheck:
         path: /up
 
@@ -34,7 +34,7 @@ env:
     clear:
         APP_ENV: production
         APP_DEBUG: 'false'
-        APP_URL: https://<%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.co") %>
+        APP_URL: https://<%= ENV.fetch("LIQUIDA_DOMAIN", "liquida.click") %>
         SERVER_HOST: 0.0.0.0
         SERVER_PORT: '8000'
         DATABASE_URL: sqlite:/app/storage/database.sqlite

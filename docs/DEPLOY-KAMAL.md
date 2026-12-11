@@ -22,10 +22,10 @@ Todo el estado vive en el volumen `liquida_storage:/app/storage` (SQLite en
 1. **Comprar el dominio** y crear DNS:
    - `A` — `@` → `178.105.175.165`
    - `CNAME` — `www` → `@` (o el A del raíz)
-   Esperar propagación (`dig +short liquida.co`). El proxy pide el certificado
+   Esperar propagación (`dig +short liquida.click`). El proxy pide el certificado
    Let's Encrypt al deployar, así que el DNS tiene que resolver **antes**.
 2. **Secretos**: `cp .env.deploy.example .env.deploy` y completar:
-   - `LIQUIDA_DOMAIN` — el dominio comprado (default `liquida.co`)
+   - `LIQUIDA_DOMAIN` — el dominio comprado (default `liquida.click`)
    - `GHCR_TOKEN` — el mismo token de Knowable, con `write:packages`
    - `APP_KEY` — `go run . key:generate --show` (clave nueva, solo producción)
 3. **Disco en bulbasaur**: está al 89% (4,3 GB libres). Antes del primer
@@ -39,7 +39,7 @@ kamal setup    # primera vez: bootstrapea el proxy (ya existe) y deploya
 kamal deploy   # siguientes veces
 ```
 
-Verificar: `curl https://liquida.co/up` → 200, y `kamal app containers`.
+Verificar: `curl https://liquida.click/up` → 200, y `kamal app containers`.
 
 ## Operación
 
