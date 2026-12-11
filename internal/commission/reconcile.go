@@ -8,47 +8,26 @@ import (
 	"time"
 )
 
-// ErrReconciliationMismatch is the hard pre-close blocker: the sum of
-// line commissions, the sum of group subtotals and the claimed statement
-// total disagree, or the net payout does not equal commission plus
-// adjustments.
 var ErrReconciliationMismatch = errors.New("commission: reconciliation mismatch")
 
-// WarningCode identifies a pre-close warning. Warnings never block a
-// close on their own; the balance invariant does.
 type WarningCode string
 
 const (
-	// WarningUnclassifiedItems: lines still fall into "Unclassified".
 	WarningUnclassifiedItems WarningCode = "unclassified_items"
-	// WarningSecondaryDateLag: secondary transfers end on an earlier
-	// day than primary sales, so collections may be missing.
-	WarningSecondaryDateLag WarningCode = "secondary_date_lag"
-	// WarningMissingSecondary: secondary transfer data was expected
-	// for the period but no secondary rows were supplied.
-	WarningMissingSecondary WarningCode = "missing_secondary"
+	WarningSecondaryDateLag  WarningCode = "secondary_date_lag"
+	WarningMissingSecondary  WarningCode = "missing_secondary"
 )
 
-// Warning is one actionable pre-close finding.
 type Warning struct {
-	Code    WarningCode
-	Message string
-	// Count is the number of offending lines (unclassified warnings).
-	Count int
-	// Subjects holds the distinct unclassified client names, sorted.
-	Subjects []string
-	// LagDays is how many days the secondary coverage trails the
-	// primary coverage (date-lag warnings only).
-	LagDays int
-	// PrimaryMaxDate and SecondaryMaxDate are the coverage endpoints
-	// (date-lag warnings only).
+	Code             WarningCode
+	Message          string
+	Count            int
+	Subjects         []string
+	LagDays          int
 	PrimaryMaxDate   time.Time
 	SecondaryMaxDate time.Time
 }
 
-// ReconciliationReport is the outcome of a pre-close check. Balanced is
-// true only when every hard invariant held; Warnings may still be
-// present.
 type ReconciliationReport struct {
 	Balanced         bool
 	LineTotalCents   int64
@@ -59,11 +38,6 @@ type ReconciliationReport struct {
 	Warnings         []Warning
 }
 
-// ReconcileInput carries the figures under check plus the rows needed
-// for warnings. CommissionCents, AdjustmentsCents and NetPayoutCents are
-// the *claimed* statement figures; the line and group sums are recomputed
-// from the supplied lines and groups, so tampering with any one of the
-// three disagreeing sums is detected.
 type ReconcileInput struct {
 	Lines            []Line
 	Groups           []GroupSubtotal
@@ -71,20 +45,9 @@ type ReconcileInput struct {
 	AdjustmentsCents int64
 	NetPayoutCents   int64
 	Transactions     []Transaction
-	// ExpectSecondary requires secondary transfer rows for the period.
-	ExpectSecondary bool
+	ExpectSecondary  bool
 }
 
-// Reconcile enforces the hard invariant
-//
-//	sum(line commissions) == sum(group subtotals) == statement commission
-//	statement net payout == commission + adjustments
-//
-// and collects warnings for unclassified items, secondary date lag and
-// missing secondary data. On a hard mismatch it returns the report (with
-// the recomputed sums) together with an error wrapping
-// ErrReconciliationMismatch; the report is still usable to show both
-// sides of the discrepancy.
 func Reconcile(input ReconcileInput) (ReconciliationReport, error) {
 	report := ReconciliationReport{
 		CommissionCents:  input.CommissionCents,
@@ -116,8 +79,6 @@ func Reconcile(input ReconcileInput) (ReconciliationReport, error) {
 	return report, nil
 }
 
-// ReconcileStatement checks a calculated Statement against itself and
-// the transactions it was calculated from.
 func ReconcileStatement(stmt Statement, transactions []Transaction, expectSecondary bool) (ReconciliationReport, error) {
 	return Reconcile(ReconcileInput{
 		Lines:            stmt.Lines,
@@ -133,8 +94,6 @@ func ReconcileStatement(stmt Statement, transactions []Transaction, expectSecond
 func preCloseWarnings(input ReconcileInput) []Warning {
 	var warnings []Warning
 
-	// Unclassified items: from the lines when supplied, otherwise from
-	// transactions carrying a pre-resolved category.
 	unclassified := 0
 	subjects := map[string]bool{}
 	countUnclassified := func(client string) {
@@ -170,9 +129,6 @@ func preCloseWarnings(input ReconcileInput) []Warning {
 		})
 	}
 
-	// Secondary coverage: the latest secondary date must reach the
-	// latest primary date, and secondary data must exist at all when
-	// expected. An empty SourceKind counts as primary sales.
 	var primaryMax, secondaryMax time.Time
 	hasPrimary, hasSecondary := false, false
 	for _, tx := range input.Transactions {

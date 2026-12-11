@@ -15,13 +15,11 @@ export default defineConfig({
                 rules: { 'design-system/no-raw-styles': 'error' },
             },
             {
-                // The design system itself and its catalogue define the raw values.
                 files: ['resources/js/components/system.tsx', 'resources/js/pages/DesignSystem.tsx'],
                 rules: { 'design-system/no-raw-styles': 'off' },
             },
         ],
     },
-    // Pre-commit (.vite-hooks/pre-commit runs `vp staged`; `npm install` enables it).
     staged: {
         '*.{ts,tsx,js,css,json}': 'vp check --fix',
         '*.go': 'gofmt -w',

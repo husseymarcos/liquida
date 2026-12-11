@@ -3,11 +3,9 @@ package actions
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -17,14 +15,6 @@ import (
 	"app/models"
 )
 
-func locUTC() *time.Location { return time.UTC }
-
-func marshalJSON(v any) ([]byte, error) { return json.Marshal(v) }
-
-func unmarshalJSON(data []byte, v any) error { return json.Unmarshal(data, v) }
-
-// ComputeGuardrails builds the live pre-close report for a period from
-// its transactions, category rules, plans and persisted statements.
 func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, error) {
 	report := Guardrails{
 		MissingPlanRepIDs: []int64{},
@@ -32,82 +22,24 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 		Unclassified:      []UnclassifiedSubject{},
 	}
 
-	categorizer, err := loadCategorizer(ctx, period.WorkspaceID)
+	in, err := loadPeriodInputs(ctx, period)
 	if err != nil {
 		return report, err
 	}
-	txns, err := model.Query[models.Transaction]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("occurred_on").
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
-	adjs, err := model.Query[models.Adjustment]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
+	analysis := analyzeTransactions(in.txns, in.categorizer)
+	report.Unclassified = analysis.inbox
+	report.UnclassifiedCount = analysis.unclassifiedCount
+	report.PrimaryMaxDate = analysis.primaryMax
+	report.SecondaryMaxDate = analysis.secondaryMax
+	report.HasPrimary = analysis.hasPrimary
+	report.HasSecondary = analysis.hasSecondary
+	report.UnassignedCount = analysis.unassigned
 
-	_, inbox, warnings, primaryMax, secondaryMax, hasPrimary, hasSecondary, unassigned :=
-		analyzeTransactions(txns, categorizer)
-	report.Unclassified = inbox
-	report.PrimaryMaxDate = primaryMax
-	report.SecondaryMaxDate = secondaryMax
-	report.HasPrimary = hasPrimary
-	report.HasSecondary = hasSecondary
-	report.UnassignedCount = unassigned
-	uncCount := 0
-	for _, item := range inbox {
-		uncCount += item.TransactionCount
-	}
-	report.UnclassifiedCount = uncCount
-
-	enginePlans, _, err := loadEnginePlans(ctx, period.WorkspaceID)
+	report.MissingPlanRepIDs, err = in.missingPlanRepIDs()
 	if err != nil {
 		return report, err
 	}
-	for _, repID := range activeRepIDs(txns, adjs) {
-		if _, err := commission.ResolvePlan(enginePlans, period.YearMonth, fmt.Sprint(repID)); errors.Is(err, commission.ErrNoActivePlan) {
-			report.MissingPlanRepIDs = append(report.MissingPlanRepIDs, repID)
-		} else if err != nil {
-			return report, err
-		}
-	}
-
-	// Merge warnings in display order: unclassified, missing plan,
-	// unassigned, then coverage (already ordered by analyzeTransactions
-	// after its own unclassified entry).
-	ordered := []GuardrailWarning{}
-	coverage := []GuardrailWarning{}
-	for _, w := range warnings {
-		if w.Code == string(commission.WarningUnclassifiedItems) {
-			ordered = append(ordered, w)
-		} else {
-			coverage = append(coverage, w)
-		}
-	}
-	if len(report.MissingPlanRepIDs) > 0 {
-		ordered = append(ordered, GuardrailWarning{
-			Code:    "missing_plan",
-			Message: "Hay vendedores con movimientos sin un plan de comisión vigente para este mes.",
-			Count:   len(report.MissingPlanRepIDs),
-		})
-	}
-	if unassigned > 0 {
-		ordered = append(ordered, GuardrailWarning{
-			Code:    "unassigned_transactions",
-			Message: fmt.Sprintf("%d movimiento(s) no tienen vendedor asignado y no entran en ninguna liquidación.", unassigned),
-			Count:   unassigned,
-		})
-	}
-	ordered = append(ordered, coverage...)
-	report.Warnings = ordered
+	report.Warnings = periodWarnings(analysis, len(report.MissingPlanRepIDs))
 
 	statements, err := model.Query[models.Statement]().
 		WhereEq("workspace_id", period.WorkspaceID).
@@ -120,25 +52,11 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	}
 	report.HasStatements = len(statements) > 0
 	if len(statements) == 0 {
-		if len(activeRepIDs(txns, adjs)) > 0 {
-			report.Stale = true
-		}
+		report.Stale = len(in.repIDs()) > 0
 		return report, nil
 	}
 
 	stmtIDs := make([]int64, len(statements))
-	adjByRep := map[int64]int64{}
-	for _, adj := range adjs {
-		adjByRep[adj.RepID] += adj.AmountCents
-	}
-	txnCountByRep := map[int64]int{}
-	txnGrossByRep := map[int64]int64{}
-	for _, txn := range txns {
-		if txn.RepID != nil {
-			txnCountByRep[*txn.RepID]++
-			txnGrossByRep[*txn.RepID] += txn.GrossCents
-		}
-	}
 	repHasStatement := map[int64]bool{}
 	for i, stmt := range statements {
 		stmtIDs[i] = stmt.ID
@@ -156,47 +74,63 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 		linesByStatement[line.StatementID] = append(linesByStatement[line.StatementID], line)
 	}
 
-	balanced := true
+	adjByRep := map[int64]int64{}
+	for _, adj := range in.adjs {
+		adjByRep[adj.RepID] += adj.AmountCents
+	}
+	txnCountByRep := map[int64]int{}
+	txnGrossByRep := map[int64]int64{}
+	for _, txn := range in.txns {
+		if txn.RepID != nil {
+			txnCountByRep[*txn.RepID]++
+			txnGrossByRep[*txn.RepID] += txn.GrossCents
+		}
+	}
+
+	report.Balanced = true
 	for _, stmt := range statements {
-		var lineSum int64
-		for _, line := range linesByStatement[stmt.ID] {
-			lineSum += line.CommissionCents
+		stmtLines := linesByStatement[stmt.ID]
+		reconciled, err := reconcileStatement(stmt, stmtLines, ReadSummary(stmt.SummaryJSON).Groups)
+		if err != nil {
+			report.Balanced = false
 		}
-		var groupSum int64
-		for _, g := range parseSummary(stmt.SummaryJSON).Groups {
-			groupSum += g.CommissionCents
-		}
-		report.LineTotalCents += lineSum
-		report.GroupTotalCents += groupSum
+		report.LineTotalCents += reconciled.LineTotalCents
+		report.GroupTotalCents += reconciled.GroupTotalCents
 		report.CommissionTotalCents += stmt.CommissionCents
 		report.AdjustmentsTotalCents += stmt.AdjustmentsCents
 		report.NetPayoutTotalCents += stmt.NetPayoutCents
 
-		if lineSum != groupSum || groupSum != stmt.CommissionCents ||
-			stmt.NetPayoutCents != stmt.CommissionCents+stmt.AdjustmentsCents {
-			balanced = false
-		}
-		if adjByRep[stmt.RepID] != stmt.AdjustmentsCents {
-			report.Stale = true
-		}
-		if txnCountByRep[stmt.RepID] != len(linesByStatement[stmt.ID]) ||
+		if adjByRep[stmt.RepID] != stmt.AdjustmentsCents ||
+			txnCountByRep[stmt.RepID] != len(stmtLines) ||
 			txnGrossByRep[stmt.RepID] != stmt.GrossVolumeCents {
 			report.Stale = true
 		}
 	}
-	for _, repID := range activeRepIDs(txns, adjs) {
+	for _, repID := range in.repIDs() {
 		if !repHasStatement[repID] {
 			report.Stale = true
 		}
 	}
-	report.Balanced = balanced
 	return report, nil
 }
 
-// ClosePeriod freezes a period: it verifies the hard balance invariant
-// and freshness of the calculated statements, then marks every statement
-// final and the period closed with the current guardrail warnings. Soft
-// warnings (unclassified items, secondary coverage) never block a close.
+func reconcileStatement(stmt models.Statement, lines []models.StatementLine, groups []SummaryGroup) (commission.ReconciliationReport, error) {
+	input := commission.ReconcileInput{
+		Lines:            make([]commission.Line, len(lines)),
+		Groups:           make([]commission.GroupSubtotal, len(groups)),
+		CommissionCents:  stmt.CommissionCents,
+		AdjustmentsCents: stmt.AdjustmentsCents,
+		NetPayoutCents:   stmt.NetPayoutCents,
+	}
+	for i, line := range lines {
+		input.Lines[i] = commission.Line{CommissionCents: line.CommissionCents}
+	}
+	for i, group := range groups {
+		input.Groups[i] = commission.GroupSubtotal{CommissionCents: group.CommissionCents}
+	}
+	return commission.Reconcile(input)
+}
+
 func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) {
 	fresh, err := model.Find[models.Period](ctx, period.ID)
 	switch {

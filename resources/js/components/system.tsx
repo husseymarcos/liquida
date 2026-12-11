@@ -3,11 +3,6 @@ import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNod
 
 import liquidaIcon from '../../images/liquida-icon.webp';
 
-/*
- * Liquida's design system: neutral surfaces, one cyan accent and tactile glossy controls.
- * The styles live in resources/css/system.css (the ds-* classes); /design-system shows every piece.
- */
-
 function cx(...classes: Array<string | false | null | undefined>): string {
     return classes.filter(Boolean).join(' ');
 }
@@ -23,7 +18,6 @@ const finishes: Record<ButtonVariant, string> = {
     ghost: 'ds-ghost',
 };
 
-/** Class string for a button, also used on Inertia <Link>s that should look like one. */
 export function buttonClass(variant: ButtonVariant = 'primary', size: Size = 'md'): string {
     return cx('ds-btn', finishes[variant], size !== 'md' && `ds-btn--${size}`);
 }
@@ -31,9 +25,7 @@ export function buttonClass(variant: ButtonVariant = 'primary', size: Size = 'md
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
     variant?: ButtonVariant;
     size?: Size;
-    /** Drawn before the label. */
     icon?: ReactNode;
-    /** Drawn after the label; it nudges forward on hover. */
     trailing?: ReactNode;
     loading?: boolean;
 }
@@ -105,7 +97,6 @@ export function IconButton({
 
 export type Tone = 'ok' | 'warn' | 'alert' | 'accent' | 'neutral';
 
-/** A glossy sphere marking a state; `live` pulses for work in progress. */
 export function Gem({ tone, live = false }: { tone: Tone; live?: boolean }) {
     return <span aria-hidden="true" data-tone={tone} className={cx('ds-gem', live && 'ds-gem--live')} />;
 }
@@ -133,7 +124,6 @@ const toneIcons: Record<Tone, ReactNode> = {
     neutral: <circle cx="8" cy="8" r="5.5" strokeDasharray="2.2 2" />,
 };
 
-/** A status label. The words carry the meaning; colour and icon only mark it. */
 export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: ReactNode }) {
     return (
         <span data-tone={tone} className="ds-badge">
@@ -153,8 +143,7 @@ export function Badge({ tone = 'neutral', children }: { tone?: Tone; children: R
     );
 }
 
-/** The brand's playful label, for celebrations only (a closed period, a first import). Never on money errors. */
-export function Sticker({ children }: { children: ReactNode }) {
+export function CelebrationSticker({ children }: { children: ReactNode }) {
     return (
         <span className="ds-sticker">
             <img src={liquidaIcon} alt="" />
@@ -169,7 +158,6 @@ const checkIcon = (
     </svg>
 );
 
-/** A filter you switch on and off. */
 export function Chip({
     pressed,
     onPressedChange,
@@ -187,7 +175,6 @@ export function Chip({
     );
 }
 
-/** A value already applied (a search term, a chosen rep) that can be removed. */
 export function RemovableChip({ children, onRemove }: { children: ReactNode; onRemove: () => void }) {
     return (
         <span className="ds-chip cursor-default">
@@ -237,24 +224,19 @@ interface SegmentedControlProps<T extends string> {
 
 type Rect = { x: number; w: number };
 
-/** A row of choices whose marker slides to the chosen one. Arrow keys move the choice. */
 export function SegmentedControl<T extends string>({ label, segments, value, onChange }: SegmentedControlProps<T>) {
     const items = useRef(new Map<T, HTMLButtonElement>());
     const [marker, setMarker] = useState<Rect | null>(null);
 
-    const rectOf = (key: T): Rect | null => {
-        const el = items.current.get(key);
-        return el ? { x: el.offsetLeft, w: el.offsetWidth } : null;
-    };
-
     useLayoutEffect(() => {
-        const measure = () => setMarker(rectOf(value));
+        const measure = () => {
+            const el = items.current.get(value);
+            setMarker(el ? { x: el.offsetLeft, w: el.offsetWidth } : null);
+        };
         measure();
-        // Webfonts change the labels' widths after the first paint.
         void document.fonts.ready.then(measure);
         window.addEventListener('resize', measure);
         return () => window.removeEventListener('resize', measure);
-        // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [value, segments]);
 
     const move = (event: KeyboardEvent, index: number) => {
@@ -314,7 +296,6 @@ export interface Option<T extends string> {
 }
 
 interface SelectProps<T extends string> {
-    /** Names the control for assistive tech; a visible <label htmlFor> can point at `id` instead. */
     label: string;
     id?: string;
     options: Option<T>[];
@@ -514,7 +495,6 @@ export function SearchInput({
     );
 }
 
-/** Money as stored: integer cents in, LATAM formatting out, the cents dimmed. */
 export function Money({ cents, className }: { cents: number; className?: string }) {
     const abs = Math.abs(cents);
     const whole = Math.trunc(abs / 100).toLocaleString('es-AR');

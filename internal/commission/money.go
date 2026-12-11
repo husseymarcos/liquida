@@ -25,15 +25,10 @@ import (
 	"time"
 )
 
-// ErrInvalidYearMonth reports a period string that is not YYYY-MM with a
-// month in 01..12.
 var ErrInvalidYearMonth = errors.New("commission: invalid year-month")
 
-// bpsDenominator is 100% expressed in basis points.
 const bpsDenominator = 10_000
 
-// roundDiv returns round(numerator / denominator) with halves rounded
-// away from zero.
 func roundDiv(numerator *big.Int, denominator int64) int64 {
 	if denominator < 0 {
 		denominator = -denominator
@@ -41,7 +36,6 @@ func roundDiv(numerator *big.Int, denominator int64) int64 {
 	}
 	den := big.NewInt(denominator)
 	q, r := new(big.Int), new(big.Int)
-	// QuoRem truncates toward zero; r carries the numerator's sign.
 	q.QuoRem(numerator, den, r)
 
 	twice := new(big.Int).Abs(r)
@@ -56,9 +50,6 @@ func roundDiv(numerator *big.Int, denominator int64) int64 {
 	return q.Int64()
 }
 
-// applyRateAndSplit returns
-// round(baseCents * rateBps * splitBps / 10_000^2) in a single rounding
-// step, so line commissions never accumulate double-rounding error.
 func applyRateAndSplit(baseCents int64, rateBps, splitBps int) int64 {
 	product := big.NewInt(baseCents)
 	product.Mul(product, big.NewInt(int64(rateBps)))
@@ -66,34 +57,28 @@ func applyRateAndSplit(baseCents int64, rateBps, splitBps int) int64 {
 	return roundDiv(product, bpsDenominator*bpsDenominator)
 }
 
-// stripIVA returns the net-of-IVA base: round(gross * 10_000 /
-// (10_000 + ivaRateBps)). For a 21% IVA rate this is the classic ÷ 1.21.
 func stripIVA(grossCents int64, ivaRateBps int) int64 {
 	product := big.NewInt(grossCents)
 	product.Mul(product, big.NewInt(bpsDenominator))
 	return roundDiv(product, bpsDenominator+int64(ivaRateBps))
 }
 
-// projectMonthEnd prorates a through-day-N total to a full month:
-// round(amount * daysInMonth / throughDay).
 func projectMonthEnd(amountCents int64, daysInMonth, throughDay int) int64 {
 	product := big.NewInt(amountCents)
 	product.Mul(product, big.NewInt(int64(daysInMonth)))
 	return roundDiv(product, int64(throughDay))
 }
 
-// changeBps returns round((current - previous) * 10_000 / previous).
-// Callers must guarantee previous != 0.
-func changeBps(current, previous int64) int64 {
+func changeBps(current, previous int64) (int64, bool) {
+	if previous == 0 {
+		return 0, false
+	}
 	diff := big.NewInt(current)
 	diff.Sub(diff, big.NewInt(previous))
 	diff.Mul(diff, big.NewInt(bpsDenominator))
-	return roundDiv(diff, previous)
+	return roundDiv(diff, previous), true
 }
 
-// parseYearMonth validates a YYYY-MM period string and returns its year
-// and month. Valid YYYY-MM strings sort lexicographically in
-// chronological order, which the effective-dating comparisons rely on.
 func parseYearMonth(yearMonth string) (year, month int, err error) {
 	parts := strings.Split(yearMonth, "-")
 	if len(parts) != 2 || len(parts[0]) != 4 || len(parts[1]) != 2 {
@@ -107,14 +92,11 @@ func parseYearMonth(yearMonth string) (year, month int, err error) {
 	return year, month, nil
 }
 
-// ValidateYearMonth reports whether yearMonth is a valid YYYY-MM period.
 func ValidateYearMonth(yearMonth string) error {
 	_, _, err := parseYearMonth(yearMonth)
 	return err
 }
 
-// DaysInMonth returns the number of days in a YYYY-MM period, honouring
-// leap years.
 func DaysInMonth(yearMonth string) (int, error) {
 	year, month, err := parseYearMonth(yearMonth)
 	if err != nil {
@@ -124,13 +106,10 @@ func DaysInMonth(yearMonth string) (int, error) {
 	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day(), nil
 }
 
-// parseDate validates a YYYY-MM-DD calendar date.
 func parseDate(date string) (time.Time, error) {
 	return time.Parse("2006-01-02", date)
 }
 
-// equalFoldTrimmed compares two dimension values (payment method or
-// category) ignoring surrounding whitespace and case.
 func equalFoldTrimmed(a, b string) bool {
 	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
 }

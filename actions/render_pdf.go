@@ -9,8 +9,6 @@ import (
 	"app/models"
 )
 
-// RenderStatementPDFReport renders the branded PDF deck for a verified
-// statement report.
 func RenderStatementPDFReport(report StatementReport) []byte {
 	stmt := report.Statement
 	doc := statementpdf.StatementDoc{
@@ -91,7 +89,6 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 	return statementpdf.RenderStatement(doc)
 }
 
-// RenderStatementPDF loads a verified report and renders its deck.
 func RenderStatementPDF(ctx context.Context, statementID int64) ([]byte, StatementReport, error) {
 	report, err := LoadStatementReportByID(ctx, statementID)
 	if err != nil {
@@ -100,8 +97,6 @@ func RenderStatementPDF(ctx context.Context, statementID int64) ([]byte, Stateme
 	return RenderStatementPDFReport(report), report, nil
 }
 
-// RenderCompanyPDF renders the Total Company deck for a period from
-// its per-IVA-mode sections.
 func RenderCompanyPDF(ctx context.Context, workspace models.Workspace, period models.Period) ([]byte, error) {
 	sections, err := LoadCompanySections(ctx, workspace, period)
 	if err != nil {
@@ -137,7 +132,6 @@ func RenderCompanyPDF(ctx context.Context, workspace models.Workspace, period mo
 	return statementpdf.RenderCompany(doc), nil
 }
 
-// shortDateES renders a YYYY-MM-DD date as "9 dic" for tables.
 func shortDateES(isoDate string) string {
 	if !isISODate(isoDate) {
 		return isoDate

@@ -21,8 +21,6 @@ jobs:
             - uses: actions/setup-go@v5
               with:
                   go-version-file: go.mod
-                  # Restores both the module cache and the build cache
-                  # (keyed on go.sum), so vet skips recompiling SQLite.
                   cache-dependency-path: go.sum
             - name: gofmt
               run: |
@@ -36,7 +34,6 @@ jobs:
         name: Go test
         runs-on: ubuntu-latest
         env:
-            # Same engine as production (ADR 0001); tests get in-memory databases.
             DATABASE_URL: sqlite:storage/database.sqlite
         steps:
             - uses: actions/checkout@v4
@@ -44,7 +41,6 @@ jobs:
               with:
                   go-version-file: go.mod
                   cache-dependency-path: go.sum
-            # vet already runs in go-lint; skip go test's built-in vet pass.
             - run: go test -vet=off ./...
 
     frontend:

@@ -143,7 +143,6 @@ func TestProcessImportJobParsesUSAmounts(t *testing.T) {
 	client.AssertDatabaseHas("transactions", db.Values{
 		"import_id": imp.ID, "gross_cents": 250000, "client_name": "Quiosco Norte",
 	})
-	// Lowercase andi in the file resolves to the ANDI rep.
 	count, err := model.Query[models.Transaction]().
 		WhereEq("import_id", imp.ID).WhereEq("rep_id", w.repAndi.ID).Count(client.Context())
 	if err != nil {

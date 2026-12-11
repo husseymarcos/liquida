@@ -44,8 +44,6 @@ func mustParseFont(name, resource string, data []byte) *font {
 	return f
 }
 
-// parseFont reads just what a PDF simple font needs: metrics from head,
-// hhea and OS/2, advances from hmtx and the Unicode cmap to map WinAnsi codes.
 func parseFont(name, resource string, data []byte) (*font, error) {
 	u16 := func(at int) int { return int(binary.BigEndian.Uint16(data[at:])) }
 	i16 := func(at int) int { return int(int16(binary.BigEndian.Uint16(data[at:]))) }
@@ -93,7 +91,6 @@ func parseFont(name, resource string, data []byte) (*font, error) {
 	return f, nil
 }
 
-// unicodeGlyphs returns a lookup over the font's Windows Unicode BMP cmap (format 4).
 func unicodeGlyphs(data []byte, cmap int) (func(rune) int, error) {
 	u16 := func(at int) int { return int(binary.BigEndian.Uint16(data[at:])) }
 	sub := -1
@@ -137,7 +134,6 @@ func unicodeGlyphs(data []byte, cmap int) (func(rune) int, error) {
 	}, nil
 }
 
-// encode maps text to WinAnsi bytes, the encoding the embedded fonts declare.
 func encode(s string) []byte {
 	out := make([]byte, 0, len(s))
 	for _, r := range s {
@@ -153,7 +149,6 @@ func encode(s string) []byte {
 	return out
 }
 
-// width is the advance of s at size, with tracking in em added between glyphs.
 func (f *font) width(s string, size, tracking float64) float64 {
 	codes := encode(s)
 	total := 0.0

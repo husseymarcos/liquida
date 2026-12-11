@@ -15,17 +15,13 @@ import (
 	"app/models"
 )
 
-// demoMonths are the seeded periods, oldest first. Every month but the
-// last is calculated and closed; the last stays in review with only its
-// first week of sales, so the dashboard shows a month in progress.
 var demoMonths = []string{"2026-09", "2026-10", "2026-11", "2026-12"}
 
 const demoInProgressDays = 7
 
 type demoRep struct {
 	code, name, email string
-	// monthlyCents is the rep's typical gross sales for a full month.
-	monthlyCents int64
+	monthlyCents      int64
 }
 
 var demoReps = []demoRep{
@@ -41,9 +37,6 @@ type demoClient struct {
 	name, rawCategory string
 }
 
-// demoClients carry the raw category their CSV rows would have; the
-// empty ones resolve through category rules on the client name, and the
-// two without a rule land in the unclassified inbox.
 var demoClients = []demoClient{
 	{"Ferretería El Tornillo", "Hardware"},
 	{"Estudio Contable Ruiz", "Software"},
@@ -61,8 +54,6 @@ var demoUnclassifiedClients = []string{"Kiosco Don Pedro", "Almacén La Esquina"
 
 var demoMethods = []string{"Tarjeta", "Transferencia", "Transferencia", "Efectivo"}
 
-// demo builds a believable workspace by running the same calculate and
-// close actions the app uses, so every number on screen is real.
 func demo(ctx context.Context, user models.User) error {
 	rng := rand.New(rand.NewPCG(2026, 12))
 
@@ -121,7 +112,6 @@ func demo(ctx context.Context, user models.User) error {
 
 	for i, yearMonth := range demoMonths {
 		inProgress := i == len(demoMonths)-1
-		// Each month grows a little, so the dashboard has a trend to show.
 		growthBps := int64(10_000 + i*600)
 		if err := demoPeriod(ctx, rng, workspace, template, reps, yearMonth, growthBps, inProgress); err != nil {
 			return fmt.Errorf("demo period %s: %w", yearMonth, err)
@@ -236,7 +226,6 @@ func demoPeriod(
 	rows := 0
 	for i := range reps {
 		rep := reps[i]
-		// Scale the full-month target to the days covered, then grow it.
 		target := demoReps[i].monthlyCents * int64(days) / int64(first.AddDate(0, 1, -1).Day())
 		target = target * growthBps / 10_000
 		for spent := int64(0); spent < target; rows++ {
@@ -278,8 +267,6 @@ func demoPeriod(
 		return err
 	}
 
-	// Backdate the history so the activity feed reads like a real close:
-	// sales imported on the 1st, period closed on the 3rd.
 	nextMonth := first.AddDate(0, 1, 0)
 	if err := model.Update(ctx, &imp, db.Values{"created_at": nextMonth.Add(9 * time.Hour)}); err != nil {
 		return err

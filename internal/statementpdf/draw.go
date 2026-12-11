@@ -21,14 +21,12 @@ func hex(v uint32) rgb {
 	return rgb{float64(v>>16&0xff) / 255, float64(v>>8&0xff) / 255, float64(v&0xff) / 255}
 }
 
-// mix blends toward o by t (0 keeps c, 1 is o).
 func (c rgb) mix(o rgb, t float64) rgb {
 	return rgb{c.r + (o.r-c.r)*t, c.g + (o.g-c.g)*t, c.b + (o.b-c.b)*t}
 }
 
 func (c rgb) ops() string { return fnum(c.r) + " " + fnum(c.g) + " " + fnum(c.b) }
 
-// The app's design-system tokens (resources/css/system.css).
 var (
 	colorFg       = hex(0x09090b)
 	colorMuted    = hex(0x71717a)
@@ -54,14 +52,13 @@ type style struct {
 	font  *font
 	size  float64
 	color rgb
-	track float64 // em
+	track float64
 }
 
 func (st style) width(s string) float64 { return st.font.width(s, st.size, st.track) }
 
 func (st style) with(c rgb) style { st.color = c; return st }
 
-// fit shortens s with an ellipsis until it fits maxW.
 func (st style) fit(s string, maxW float64) string {
 	if st.width(s) <= maxW {
 		return s
@@ -93,7 +90,6 @@ func (st style) wrap(s string, maxW float64) []string {
 	return lines
 }
 
-// baseline centres a line of st in a box starting at top with height h.
 func (st style) baseline(top, h float64) float64 {
 	return top + h/2 + float64(st.font.capHeight)*st.size/1000/2
 }
@@ -169,9 +165,6 @@ func moneyWidth(st style, s string) float64 {
 	return st.width(whole) + st.track*st.size + st.width(cents)
 }
 
-// money draws an amount with its cents dimmed, like the app's Money
-// component. The whole amount is kept as the span's ActualText, so the
-// PDF still reads, copies and searches as "$ 1.176.000,00".
 func (b *builder) money(x, y float64, st style, dim rgb, s string, right bool) {
 	if right {
 		x -= moneyWidth(st, s)
@@ -212,7 +205,6 @@ func (b *builder) strokeRound(x, y, w, h, r float64, c rgb, lw float64) {
 	b.ops("%s RG %s w %s S\n", c.ops(), fnum(lw), roundPath(x, y, w, h, r))
 }
 
-// gradientRound fills a rounded box with a vertical gradient, top to bottom.
 func (b *builder) gradientRound(x, y, w, h, r float64, top, bottom rgb) {
 	b.shadings = append(b.shadings, shading{x: x, y0: pdfY(y), y1: pdfY(y + h), c0: top, c1: bottom})
 	b.ops("q %s W n /Sh%d sh Q\n", roundPath(x, y, w, h, r), len(b.shadings)-1)
@@ -230,13 +222,11 @@ func (b *builder) logo(x, y, size float64) {
 	b.ops("q %s 0 0 %s %s %s cm /Logo Do Q\n", fnum(size), fnum(size), fnum(x), fnum(pdfY(y+size)))
 }
 
-// wordmark draws the app icon and "liquida." at the page's top-left.
 func (b *builder) wordmark() {
 	b.logo(margin, topY, 19.5)
 	b.text(margin+25, topY+14.5, style{medium, 12.75, colorFg, -0.04}, "liquida.")
 }
 
-// badge draws the design system's glossy status pill ending at xRight.
 func (b *builder) badge(xRight, y float64, t tone, label string) {
 	const h, pad, icon, gap = 16.5, 6.75, 9.0, 3.5
 	st := style{medium, 8.6, t.text, 0}
@@ -258,7 +248,6 @@ func (b *builder) badge(xRight, y float64, t tone, label string) {
 	b.text(ix+icon+gap, st.baseline(y, h), st, label)
 }
 
-// title opens a section: a heading and an optional muted line under it.
 func (b *builder) title(heading, sub string) {
 	need := 22.0
 	if sub != "" {
@@ -307,8 +296,6 @@ type tableRow struct {
 	footer bool
 }
 
-// table draws rows inside a rounded, hairline card like the app's tables.
-// A table that runs past the page closes its card and continues on the next.
 func (b *builder) table(cols []col, rows []tableRow) {
 	const rowH, headH, pad, radius = 25.5, 24.0, 12.0, 15.0
 	inner := usableW - 2*pad
@@ -368,7 +355,6 @@ func (b *builder) table(cols []col, rows []tableRow) {
 			if row.footer {
 				st.font = medium
 			}
-			// A left-aligned cell may run on into the empty cells after it.
 			maxW := widths[i]
 			for j := i + 1; !cols[i].right && j < len(cols) && (j >= len(row.cells) || row.cells[j].text == ""); j++ {
 				maxW += widths[j]
@@ -402,8 +388,6 @@ func (b *builder) table(cols []col, rows []tableRow) {
 	b.y += 16
 }
 
-// escapePDF encodes text as a WinAnsi PDF literal string, escaping
-// delimiters and writing every non-ASCII byte as an octal escape.
 func escapePDF(s string) string {
 	var out strings.Builder
 	for _, c := range encode(s) {

@@ -1,13 +1,9 @@
-// Package importshared holds helpers shared by the import template and
-// import handlers: workspace scoping, period resolution, and conversion
-// between the persisted JSON maps and the typed parser structs.
 package importshared
 
 import (
 	"context"
 	"encoding/json"
 	"fmt"
-	"net/http"
 	"strings"
 
 	"go.laravel.com/db"
@@ -22,7 +18,6 @@ import (
 	"app/models"
 )
 
-// Workspace resolves the {workspace} route parameter.
 func Workspace(r *web.Request) (*models.Workspace, *web.Response) {
 	workspace, err := shared.Workspace(r)
 	if err != nil {
@@ -31,34 +26,22 @@ func Workspace(r *web.Request) (*models.Workspace, *web.Response) {
 	return &workspace, nil
 }
 
-// Template resolves the {import_template} route parameter and scopes it
-// to the workspace, answering 404 across workspaces.
 func Template(r *web.Request, workspace *models.Workspace) (*models.ImportTemplate, *web.Response) {
-	template, err := model.FromRoute[models.ImportTemplate](r, "import_template")
+	template, err := shared.InWorkspace[models.ImportTemplate](r, *workspace, "import_template")
 	if err != nil {
 		return nil, web.Fail(err)
-	}
-	if template.WorkspaceID != workspace.ID {
-		return nil, web.Abort(http.StatusNotFound)
 	}
 	return &template, nil
 }
 
-// Import resolves the {import} route parameter scoped to the workspace.
 func Import(r *web.Request, workspace *models.Workspace) (*models.Import, *web.Response) {
-	imp, err := model.FromRoute[models.Import](r, "import")
+	imp, err := shared.InWorkspace[models.Import](r, *workspace, "import")
 	if err != nil {
 		return nil, web.Fail(err)
-	}
-	if imp.WorkspaceID != workspace.ID {
-		return nil, web.Abort(http.StatusNotFound)
 	}
 	return &imp, nil
 }
 
-// PeriodForYearMonth finds the workspace period for a YYYY-MM month or
-// creates it as a draft. Import forms collect the month instead of a
-// period picker because period management is a separate slice.
 func PeriodForYearMonth(ctx context.Context, workspaceID int64, yearMonth string) (models.Period, error) {
 	period, err := model.Query[models.Period]().
 		WhereEq("workspace_id", workspaceID).
@@ -73,8 +56,6 @@ func PeriodForYearMonth(ctx context.Context, workspaceID int64, yearMonth string
 
 	period = models.Period{WorkspaceID: workspaceID, YearMonth: yearMonth, Status: models.PeriodDraft}
 	if err := model.Create(ctx, &period); err != nil {
-		// A racing request may have created it first; the unique
-		// (workspace_id, year_month) constraint keeps one row.
 		existing, findErr := model.Query[models.Period]().
 			WhereEq("workspace_id", workspaceID).
 			WhereEq("year_month", yearMonth).
@@ -87,7 +68,6 @@ func PeriodForYearMonth(ctx context.Context, workspaceID int64, yearMonth string
 	return period, nil
 }
 
-// ParseMappingJSON parses and validates a column_map_json form value.
 func ParseMappingJSON(s string) (importcsv.ColumnMapping, error) {
 	var mapping importcsv.ColumnMapping
 	if strings.TrimSpace(s) == "" {
@@ -102,8 +82,6 @@ func ParseMappingJSON(s string) (importcsv.ColumnMapping, error) {
 	return mapping, nil
 }
 
-// ParseFiltersJSON parses a filter_rules_json form value. An empty value
-// means no exclusion rules.
 func ParseFiltersJSON(s string) (importcsv.FilterRules, error) {
 	var filters importcsv.FilterRules
 	if strings.TrimSpace(s) == "" {
@@ -118,18 +96,14 @@ func ParseFiltersJSON(s string) (importcsv.FilterRules, error) {
 	return filters, nil
 }
 
-// ValidateYearMonthString reports whether s is a YYYY-MM month.
 func ValidateYearMonthString(s string) error {
 	return commission.ValidateYearMonth(s)
 }
 
-// ErrorMessage caps a user-facing import error for the 255-char column.
 func ErrorMessage(s string) string {
 	return importcsv.TruncateRunes(s, 250)
 }
 
-// CreateImport persists a pending import for a template and queues its
-// parsing job. The file must already be stored on the default disk.
 func CreateImport(ctx context.Context, workspace *models.Workspace, template *models.ImportTemplate, periodID int64, storagePath, originalName string) (*models.Import, *web.Response) {
 	imp := models.Import{
 		WorkspaceID:      workspace.ID,

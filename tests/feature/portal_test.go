@@ -33,7 +33,6 @@ func TestPortalShowsLatestClosedStatementOnlyToItsRep(t *testing.T) {
 	w, anaStmt, betoStmt := stBuildWorld(t, client)
 	cfClose(t, client, w)
 
-	// No admin login: the token alone opens Ana's portal.
 	resp := client.Get(portalURL(w.ana.PortalToken)).AssertOK().
 		AssertInertia("Portal/Show").
 		AssertHeaderContains("Cache-Control", "no-store").
@@ -68,7 +67,6 @@ func TestPortalShowsLatestClosedStatementOnlyToItsRep(t *testing.T) {
 		t.Errorf("history = %+v, want empty", history)
 	}
 
-	// Downloads ride the same token and reuse the frozen exports.
 	auditResp := client.Get(portalAuditURL(w.ana.PortalToken, anaStmt.ID)).AssertOK().
 		AssertDownload("auditoria-ANA1-2026-10.csv").
 		AssertHeaderContains("Cache-Control", "no-store")
@@ -96,13 +94,11 @@ func TestPortalShowsLatestClosedStatementOnlyToItsRep(t *testing.T) {
 		t.Error("portal PDF missing frozen net $ 120,00")
 	}
 
-	// One rep's token can never download another rep's statement.
 	client.Get(portalAuditURL(w.ana.PortalToken, betoStmt.ID)).AssertNotFound()
 	client.Get(portalPDFURL(w.ana.PortalToken, betoStmt.ID)).AssertNotFound()
 	client.Get(portalAuditURL(w.beto.PortalToken, anaStmt.ID)).AssertNotFound()
 	client.Get(portalPDFURL(w.beto.PortalToken, anaStmt.ID)).AssertNotFound()
 
-	// The admin export URL still requires a login; the portal does not.
 	client.Get(stURL(w, fmt.Sprintf("/statements/%d/audit.csv", anaStmt.ID))).AssertRedirect("/login")
 }
 
@@ -122,9 +118,7 @@ func TestPortalRejectsInvalidAndUnknownTokensWith404(t *testing.T) {
 	client.Get(portalURL("nope")).AssertNotFound()
 	client.Get(portalAuditURL(unknown, stmt.ID)).AssertNotFound()
 	client.Get(portalPDFURL(unknown, stmt.ID)).AssertNotFound()
-	// A real statement ID with a non-integer statement segment is a 404 too.
 	client.Get(fmt.Sprintf("/s/%s/statements/abc/audit.csv", rep.PortalToken)).AssertNotFound()
-	// The valid token still works after the misses.
 	client.Get(portalURL(rep.PortalToken)).AssertOK()
 }
 
@@ -152,13 +146,11 @@ func TestPortalEmptyStateAndRevokedTokens(t *testing.T) {
 		t.Errorf("history = %+v, want empty", history)
 	}
 
-	// Revoking the token (emptying it) kills the old URL immediately.
 	if err := model.Update(client.Context(), &rep, db.Values{"portal_token": ""}); err != nil {
 		t.Fatalf("revoke token: %v", err)
 	}
 	client.Get(portalURL(rep.PortalToken)).AssertNotFound()
 
-	// An inactive rep's portal answers 404 as well.
 	inactive := client.Create(factories.Rep.For("workspace", own.workspace))
 	if err := model.Update(client.Context(), &inactive, db.Values{"active": false}); err != nil {
 		t.Fatalf("deactivate rep: %v", err)
@@ -170,9 +162,6 @@ func TestPortalInProgressPacingWithoutPreviousPeriod(t *testing.T) {
 	client := tests.New(t)
 	w, anaStmt, _ := stBuildWorld(t, client)
 
-	// October is calculated but not closed: it is the in-progress
-	// statement, paced through its latest movement day (the 6th)
-	// with no previous period to compare against.
 	resp := client.Get(portalURL(w.ana.PortalToken)).AssertOK().
 		AssertInertia("Portal/Show").
 		AssertProp("in_progress.statement_id", anaStmt.ID).
@@ -198,7 +187,6 @@ func TestPortalInProgressPacingWithoutPreviousPeriod(t *testing.T) {
 	if pacing.CurrentCommissionCents != 13500 || pacing.PreviousCommissionCents != 0 {
 		t.Errorf("commission current/previous = %d/%d, want 13500/0", pacing.CurrentCommissionCents, pacing.PreviousCommissionCents)
 	}
-	// 181500 * 31 / 6 = 937750 and 13500 * 31 / 6 = 69750 exactly.
 	if pacing.ProjectedGrossCents != 937750 || pacing.ProjectedCommissionCents != 69750 {
 		t.Errorf("projected gross/commission = %d/%d, want 937750/69750", pacing.ProjectedGrossCents, pacing.ProjectedCommissionCents)
 	}
@@ -212,8 +200,6 @@ func TestPortalPacingComparesSameDayOfPreviousPeriod(t *testing.T) {
 	w := buildCloseFlowWorld(t, client)
 	cfAddPlan(t, client, w, &w.ana.ID, "2026-01", cfPlanRules(500, nil))
 
-	// September (closed): days 5 and 10 at 100000 each, plus a day-15
-	// movement that must fall outside the through-day-10 comparison.
 	sept := client.Create(factories.Period.For("workspace", w.fix.workspace), func(p *models.Period) {
 		p.YearMonth = "2026-09"
 		p.Status = models.PeriodDraft
@@ -253,7 +239,6 @@ func TestPortalPacingComparesSameDayOfPreviousPeriod(t *testing.T) {
 		AssertRedirect(septURL).
 		AssertFlash("toast", "Período cerrado.")
 
-	// October (in progress): days 5 and 10 only, so through-day is 10.
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "", "Tarjeta", 60000, "2026-10-05", string(models.SourcePrimarySales))
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Distribuidora Sur", "", "Tarjeta", 50000, "2026-10-10", string(models.SourcePrimarySales))
 	cfCalculate(t, client, w)
@@ -308,7 +293,6 @@ func TestRotatingPortalTokenInvalidatesOldTokenImmediately(t *testing.T) {
 
 	client.Get(portalURL(oldToken)).AssertOK()
 
-	// Guests, plain members, and other workspaces cannot rotate.
 	client.Post(rotateURL, url.Values{}).AssertForbidden()
 	client.ActingAs(&own.member).Post(rotateURL, url.Values{}).AssertForbidden()
 	client.ActingAs(&foreign.owner).Post(rotateURL, url.Values{}).AssertNotFound()
@@ -333,11 +317,9 @@ func TestRotatingPortalTokenInvalidatesOldTokenImmediately(t *testing.T) {
 		t.Errorf("new portal token is not hex: %v", err)
 	}
 
-	// The old token dies at once; the new one opens the portal.
 	client.Get(portalURL(oldToken)).AssertNotFound()
 	client.Get(portalURL(updated.PortalToken)).AssertOK()
 
-	// Rotation is repeatable at any time.
 	client.ActingAs(&own.owner).Post(rotateURL, url.Values{}).AssertRedirect(workspaceURL(own.workspace.ID, "/reps"))
 	again, err := model.Find[models.Rep](client.Context(), rep.ID)
 	if err != nil {

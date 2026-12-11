@@ -9,14 +9,12 @@ import (
 )
 
 type StatementLine struct {
-	ID            int64  `json:"id"`
-	WorkspaceID   int64  `json:"workspace_id"`
-	StatementID   int64  `json:"statement_id"`
-	TransactionID *int64 `json:"transaction_id"`
-	Description   string `json:"description"`
-	BaseCents     int64  `json:"base_cents"`
-	// EffectiveRateBps is the plan rate with PromoBps already added; the
-	// commission is base * EffectiveRateBps * SplitBps.
+	ID               int64      `json:"id"`
+	WorkspaceID      int64      `json:"workspace_id"`
+	StatementID      int64      `json:"statement_id"`
+	TransactionID    *int64     `json:"transaction_id"`
+	Description      string     `json:"description"`
+	BaseCents        int64      `json:"base_cents"`
 	EffectiveRateBps int        `json:"rate_bps" db:"rate_bps"`
 	SplitBps         int        `json:"split_bps"`
 	IvaAdjusted      bool       `json:"iva_adjusted" db:",default"`

@@ -94,7 +94,6 @@ function monthLabel(yearMonth: string): string {
     return name ? `${name} de ${year}` : yearMonth;
 }
 
-/** Formats a change in basis points as a signed percent. Display only. */
 function formatChangeBps(bps: number | null): string {
     if (bps === null) {
         return '—';

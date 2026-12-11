@@ -5,17 +5,16 @@ import (
 	"net/url"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+
 	"app/actions"
 	"app/database/factories"
 	"app/models"
 	"app/tests"
 )
 
-// buildDashboardWorld seeds a closed October and an in-review November:
-//
-//	October:  Ana Software 1.000,00 @10% = 100,00; Beto Hardware 2.000,00 @5% = 100,00
-//	November: Ana Software 2.000,00 @10% = 200,00; Beto Hardware 1.000,00 @5% =  50,00
-func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(string) actions.Dashboard) {
+func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(string) actions.Dashboard, *laraveltest.Client) {
 	t.Helper()
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
@@ -58,11 +57,11 @@ func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(stri
 			AssertInertia("Workspaces/Show")
 		return resp.Prop[actions.Dashboard]("dashboard")
 	}
-	return w, november, load
+	return w, november, load, client
 }
 
 func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
-	w, november, load := buildDashboardWorld(t)
+	w, november, load, _ := buildDashboardWorld(t)
 
 	dash := load("")
 
@@ -83,7 +82,6 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 	if totals.PreviousCommissionCents == nil || *totals.PreviousCommissionCents != 20000 {
 		t.Errorf("previous commission = %v, want 20000", totals.PreviousCommissionCents)
 	}
-	// November is in progress, so it compares days 1–3 of each month.
 	if !totals.SameDays || totals.CommissionChangeBps == nil || *totals.CommissionChangeBps != 2500 {
 		t.Errorf("commission change = %v (same days %v), want +2500 bps over the same days", totals.CommissionChangeBps, totals.SameDays)
 	}
@@ -98,7 +96,6 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 		t.Errorf("categories = %+v, want Software first at 80%%", dash.Categories)
 	}
 
-	// Through day 3 of a 30-day month: 250,00 * 30 / 3.
 	if dash.Pacing == nil || dash.Pacing.ThroughDay != 3 || dash.Pacing.DaysInMonth != 30 || dash.Pacing.ProjectedCommissionCents != 250000 {
 		t.Errorf("pacing = %+v, want day 3 of 30 projecting 2.500,00", dash.Pacing)
 	}
@@ -116,7 +113,7 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 }
 
 func TestDashboardSelectsClosedPeriodWithoutPacing(t *testing.T) {
-	w, _, load := buildDashboardWorld(t)
+	w, _, load, _ := buildDashboardWorld(t)
 
 	dash := load(fmt.Sprintf("?period=%d", w.period.ID))
 
@@ -161,4 +158,23 @@ func TestSignedInHomeAndLoginLandOnDashboard(t *testing.T) {
 
 	client.Post("/login", url.Values{"email": {fix.member.Email}, "password": {"password"}}).
 		AssertRedirect(dashboard)
+}
+
+func TestDashboardReadsLegacyLinesThroughTheSourceTransaction(t *testing.T) {
+	_, november, load, client := buildDashboardWorld(t)
+	before := load("")
+
+	if _, err := db.Exec(client.Context(), "update statement_lines set occurred_on = null, gross_cents = null, category = null, client_name = null where statement_id in (select id from statements where period_id = ?)", november.ID); err != nil {
+		t.Fatal(err)
+	}
+	after := load("")
+
+	if after.Pacing == nil || after.Pacing.ThroughDay != before.Pacing.ThroughDay ||
+		after.Pacing.ProjectedCommissionCents != before.Pacing.ProjectedCommissionCents ||
+		*after.Pacing.CommissionChangeBps != *before.Pacing.CommissionChangeBps {
+		t.Errorf("legacy pacing = %+v, want %+v", after.Pacing, before.Pacing)
+	}
+	if len(after.Categories) != len(before.Categories) || after.Categories[0] != before.Categories[0] {
+		t.Errorf("legacy categories = %+v, want %+v", after.Categories, before.Categories)
+	}
 }

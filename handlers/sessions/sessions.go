@@ -1,9 +1,3 @@
-// Package sessions serves the minimal login/logout pages.
-//
-// New applications leave authentication routes to the app; Liquida
-// needs the login page so the authenticated import screens are
-// reachable in a browser. Sign-up lives in the registrations package; password
-// resets are a separate slice.
 package sessions
 
 import (
@@ -21,7 +15,6 @@ import (
 	"app/models"
 )
 
-// LoginForm is the sign-in form.
 type LoginForm struct {
 	Email    string `json:"email" transform:"lowercase"`
 	Password string `json:"password"`
@@ -70,7 +63,6 @@ func Store(r *web.Request) *web.Response {
 	}
 	_ = rate.Clear(r, key)
 
-	// Deep links win; otherwise land on the first workspace's dashboard.
 	if intended, _ := r.Session().Get("url.intended").(string); strings.TrimSpace(intended) != "" {
 		return auth.RedirectIntended("/")
 	}

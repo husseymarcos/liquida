@@ -1,6 +1,3 @@
-// Package importtemplates serves saved CSV import templates: upload a
-// file, preview its header and first rows, map columns, configure row
-// exclusion filters, and save the result as a reusable template.
 package importtemplates
 
 import (
@@ -24,7 +21,6 @@ import (
 	"app/models"
 )
 
-// PreviewForm is the step-1 upload: a CSV file plus its source kind.
 type PreviewForm struct {
 	File       *web.Upload `json:"file"`
 	SourceKind string      `json:"source_kind"`
@@ -44,10 +40,6 @@ type previewData struct {
 	FileName    string     `json:"file_name"`
 }
 
-// TemplateForm is the step-2 submission: mapping and filters as JSON
-// strings (multipart forms cannot carry nested objects reliably), the
-// previewed file's stored path or a fresh upload, and optionally the
-// month to run a first import against right away.
 type TemplateForm struct {
 	Name            string      `json:"name"`
 	SourceKind      string      `json:"source_kind"`
@@ -87,7 +79,6 @@ func (f *TemplateForm) Rules() validation.Rules {
 	)
 }
 
-// UpdateForm edits a saved template without a file.
 type UpdateForm struct {
 	Name            string `json:"name"`
 	SourceKind      string `json:"source_kind"`
@@ -153,8 +144,6 @@ func Create(r *web.Request) *web.Response {
 	})
 }
 
-// Preview stores the uploaded file under the workspace's preview area
-// and renders the mapping screen with its header and first five rows.
 func Preview(r *web.Request) *web.Response {
 	workspace, resp := importshared.Workspace(r)
 	if resp != nil {
@@ -197,8 +186,6 @@ func Preview(r *web.Request) *web.Response {
 	})
 }
 
-// Store saves the template. When year_month is set it also runs a first
-// import from the uploaded (or previewed) file and queues its parsing.
 func Store(r *web.Request) *web.Response {
 	workspace, resp := importshared.Workspace(r)
 	if resp != nil {

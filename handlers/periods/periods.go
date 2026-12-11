@@ -1,5 +1,3 @@
-// Package periods serves commission periods: opening a YYYY-MM period,
-// attaching imports, calculating, reviewing guardrails and closing.
 package periods
 
 import (
@@ -120,23 +118,6 @@ type adjustmentProp struct {
 	AmountCents int64     `json:"amount_cents"`
 	Reason      string    `json:"reason"`
 	CreatedAt   time.Time `json:"created_at"`
-}
-
-func workspaceAndPeriod(r *web.Request) (models.Workspace, models.Period, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.Period{}, web.Fail(err)
-	}
-
-	period, err := model.FromRoute[models.Period](r, "period")
-	if err != nil {
-		return workspace, period, web.Fail(err)
-	}
-	if period.WorkspaceID != workspace.ID {
-		return workspace, period, shared.NotFound()
-	}
-
-	return workspace, period, nil
 }
 
 const closedMessage = "Este período ya está cerrado y no se puede modificar."
@@ -269,7 +250,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -368,8 +349,6 @@ func Show(r *web.Request) *web.Response {
 			repName = stmt.Rep.Name
 			repCode = stmt.Rep.Code
 		}
-		summary := stmt.SummaryJSON.V
-		_ = summary
 		statementProps[i] = statementProp{
 			ID:               stmt.ID,
 			RepID:            stmt.RepID,
@@ -384,7 +363,7 @@ func Show(r *web.Request) *web.Response {
 			Status:           stmt.Status,
 			StatusLabel:      stmt.Status.Label(),
 			HasPDF:           stmt.PdfPath != nil && *stmt.PdfPath != "",
-			Groups:           actions.GroupsFromSummary(stmt.SummaryJSON),
+			Groups:           actions.ReadSummary(stmt.SummaryJSON).Groups,
 			Lines:            linesByStatement[stmt.ID],
 		}
 		if statementProps[i].Lines == nil {
@@ -443,7 +422,7 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}

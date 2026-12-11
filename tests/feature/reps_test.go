@@ -58,7 +58,6 @@ func TestRepsIndexListsOnlyOwnWorkspaceReps(t *testing.T) {
 		r.Code = "BETO1"
 		r.Name = "Beto"
 	})
-	// The column default applies on insert, so deactivate via an update.
 	if err := model.Update(client.Context(), &beto, db.Values{"active": false}); err != nil {
 		t.Fatalf("deactivate beto: %v", err)
 	}
@@ -167,7 +166,6 @@ func TestUsersCanUpdateARepAndToggleActive(t *testing.T) {
 
 	repURL := workspaceURL(own.workspace.ID, fmt.Sprintf("/reps/%d", rep.ID))
 
-	// A partial update with only `active` must leave the other fields alone.
 	client.ActingAs(&own.owner).
 		Patch(repURL, url.Values{"active": {"false"}}).
 		AssertRedirect(workspaceURL(own.workspace.ID, "/reps"))
@@ -183,7 +181,6 @@ func TestUsersCanUpdateARepAndToggleActive(t *testing.T) {
 		t.Errorf("partial update changed other fields: %+v", updated)
 	}
 
-	// Keeping the same code on edit must not trip the uniqueness rule.
 	newEmail := "nuevo@example.com"
 	client.ActingAs(&own.owner).
 		Patch(repURL, url.Values{
@@ -232,10 +229,8 @@ func TestRepsAreWorkspaceScoped(t *testing.T) {
 	foreign := buildAdminWorkspace(t, client)
 	rep := client.Create(factories.Rep.For("workspace", own.workspace))
 
-	// Guests cannot see the index.
 	client.Get(workspaceURL(own.workspace.ID, "/reps")).AssertForbidden()
 
-	// Members of another workspace get a 404 everywhere.
 	client.ActingAs(&foreign.owner).
 		Get(workspaceURL(own.workspace.ID, "/reps")).
 		AssertNotFound()
@@ -250,7 +245,6 @@ func TestRepsAreWorkspaceScoped(t *testing.T) {
 		Get(workspaceURL(foreign.workspace.ID, fmt.Sprintf("/reps/%d/edit", rep.ID))).
 		AssertNotFound()
 
-	// Plain members can read but not write.
 	client.ActingAs(&own.member).
 		Get(workspaceURL(own.workspace.ID, "/reps")).
 		AssertOK().

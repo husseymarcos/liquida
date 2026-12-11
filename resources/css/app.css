@@ -10,7 +10,6 @@
 @theme {
     --font-sans: 'Geist', ui-sans-serif, system-ui, sans-serif, 'Apple Color Emoji', 'Segoe UI Emoji';
     --font-mono: 'Geist Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
-    /* Design system neutrals (resources/css/system.css): one ground, white surfaces, one accent. */
     --color-base: #f4f4f5;
     --color-surface: #ffffff;
     --color-line: #e4e4e7;
@@ -19,7 +18,6 @@
     --color-subtle: #a1a1aa;
     --color-accent: #5bdcf0;
 
-    /* Status tones for text and fills, matching the design system's badge tones. */
     --color-alert: #f0555a;
     --color-ok: #14684a;
     --color-ok-bg: #e3f6ec;

@@ -15,24 +15,6 @@ import (
 	"app/models"
 )
 
-func workspaceAndRule(r *web.Request) (models.Workspace, models.CategoryRule, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.CategoryRule{}, web.Fail(err)
-	}
-
-	categoryRule, err := model.FromRoute[models.CategoryRule](r, "category_rule")
-	if err != nil {
-		return workspace, categoryRule, web.Fail(err)
-	}
-	if categoryRule.WorkspaceID != workspace.ID {
-		return workspace, categoryRule, shared.NotFound()
-	}
-
-	return workspace, categoryRule, nil
-}
-
-// RuleForm is the create/edit form for a categorization rule.
 type RuleForm struct {
 	MatchType    models.MatchType `json:"match_type"`
 	Pattern      string           `json:"pattern"`
@@ -50,12 +32,9 @@ func (RuleForm) Authorize(r *web.Request) error {
 		return auth.Authorize(r, models.CreateCategoryRule(workspace.ID))
 	}
 
-	categoryRule, err := model.FromRoute[models.CategoryRule](r, "category_rule")
+	categoryRule, err := shared.InWorkspace[models.CategoryRule](r, workspace, "category_rule")
 	if err != nil {
 		return err
-	}
-	if categoryRule.WorkspaceID != workspace.ID {
-		return auth.DenyAsNotFound()
 	}
 
 	return auth.Authorize(r, models.UpdateCategoryRule(&categoryRule))
@@ -160,7 +139,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	workspace, categoryRule, resp := workspaceAndRule(r)
+	workspace, categoryRule, resp := shared.WorkspaceAnd[models.CategoryRule](r, "category_rule")
 	if resp != nil {
 		return resp
 	}
@@ -183,7 +162,7 @@ func Update(r *web.Request) *web.Response {
 		return resp
 	}
 
-	workspace, categoryRule, resp := workspaceAndRule(r)
+	workspace, categoryRule, resp := shared.WorkspaceAnd[models.CategoryRule](r, "category_rule")
 	if resp != nil {
 		return resp
 	}
@@ -198,7 +177,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, categoryRule, resp := workspaceAndRule(r)
+	workspace, categoryRule, resp := shared.WorkspaceAnd[models.CategoryRule](r, "category_rule")
 	if resp != nil {
 		return resp
 	}

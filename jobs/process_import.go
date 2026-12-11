@@ -17,13 +17,6 @@ import (
 	"app/models"
 )
 
-// ProcessImportJob parses a stored CSV upload into transactions using
-// its template's column mapping and exclusion filters.
-//
-// Malformed files are user errors, not infrastructure failures: the job
-// records the offending rows on the import, marks it failed, persists
-// no transactions, and succeeds. Idempotency: a retry first deletes any
-// transactions from a previous attempt, then re-parses from scratch.
 type ProcessImportJob struct {
 	ImportID int64
 }
@@ -91,7 +84,6 @@ func (j ProcessImportJob) Handle(ctx context.Context) error {
 	}
 
 	return db.Transaction(ctx, func(tx context.Context) error {
-		// Idempotent retry: drop rows from any previous attempt first.
 		if _, err := model.Query[models.Transaction]().
 			WhereEq("import_id", imp.ID).Delete(tx); err != nil {
 			return err
@@ -158,8 +150,6 @@ func (j ProcessImportJob) markFailed(ctx context.Context, imp *models.Import, me
 	return nil
 }
 
-// Failed records infrastructure failures that exhausted retries so the
-// admin sees a failed import instead of a forever-pending one.
 func (j ProcessImportJob) Failed(ctx context.Context, err error) error {
 	_, updateErr := model.Query[models.Import]().
 		WhereEq("id", j.ImportID).

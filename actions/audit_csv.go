@@ -6,9 +6,6 @@ import (
 	"strconv"
 )
 
-// AuditCSVColumns is the header row of the line-by-line audit export.
-// Money columns are integer cents so any spreadsheet or script can
-// re-add every amount and land on the frozen statement totals.
 var AuditCSVColumns = []string{
 	"tipo",
 	"fecha",
@@ -29,10 +26,6 @@ var AuditCSVColumns = []string{
 	"motivo",
 }
 
-// AuditCSV renders every frozen statement line, every frozen manual
-// adjustment and the closing totals rows. The totals rows repeat the
-// frozen statement amounts so a reader can check, to the cent, that
-// the lines above them add up to the amount owed.
 func AuditCSV(report StatementReport) ([]byte, error) {
 	if err := VerifyStatementReport(report); err != nil {
 		return nil, err

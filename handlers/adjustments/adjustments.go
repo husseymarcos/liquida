@@ -1,4 +1,3 @@
-// Package adjustments serves manual signed adjustments on a period.
 package adjustments
 
 import (
@@ -17,26 +16,6 @@ import (
 
 const closedMessage = "Este período ya está cerrado y no se puede modificar."
 
-func workspaceAndPeriod(r *web.Request) (models.Workspace, models.Period, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.Period{}, web.Fail(err)
-	}
-
-	period, err := model.FromRoute[models.Period](r, "period")
-	if err != nil {
-		return workspace, period, web.Fail(err)
-	}
-	if period.WorkspaceID != workspace.ID {
-		return workspace, period, shared.NotFound()
-	}
-
-	return workspace, period, nil
-}
-
-// StoreAdjustmentForm is one manual signed adjustment. The amount is
-// signed integer cents; the reason is required so every cent of a
-// payout stays explainable.
 type StoreAdjustmentForm struct {
 	RepID       int64  `json:"rep_id"`
 	AmountCents int64  `json:"amount_cents"`
@@ -44,11 +23,10 @@ type StoreAdjustmentForm struct {
 }
 
 func (StoreAdjustmentForm) Authorize(r *web.Request) error {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, _, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return auth.DenyAsNotFound()
 	}
-	_ = period
 	return auth.Authorize(r, models.CreateAdjustment(workspace.ID))
 }
 
@@ -61,7 +39,7 @@ func (f *StoreAdjustmentForm) Rules() validation.Rules {
 }
 
 func Store(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -113,17 +91,17 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
 
-	adj, err := model.FromRoute[models.Adjustment](r, "adjustment")
+	adj, err := model.Query[models.Adjustment]().
+		WhereEq("workspace_id", workspace.ID).
+		WhereEq("period_id", period.ID).
+		FromRoute(r, "adjustment")
 	if err != nil {
 		return web.Fail(err)
-	}
-	if adj.WorkspaceID != workspace.ID || adj.PeriodID != period.ID {
-		return shared.NotFound()
 	}
 	if err := auth.Authorize(r, models.DeleteAdjustment(&adj)); err != nil {
 		return web.Fail(err)

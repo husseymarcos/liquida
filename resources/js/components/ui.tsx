@@ -65,7 +65,6 @@ export function StatusPill({ tone, children }: StatusPillProps) {
     return <Badge tone={tone}>{children}</Badge>;
 }
 
-/** Formats basis points as a percentage label (550 → "5,5 %"). Display only. */
 export function formatBps(bps: number): string {
     return `${(bps / 100).toLocaleString('es-AR')}%`;
 }

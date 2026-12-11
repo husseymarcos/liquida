@@ -1,10 +1,3 @@
-// Package statementpdf renders Liquida statement decks as PDF bytes
-// with zero external dependencies. It is a pure layout engine over
-// preformatted display strings: callers format money and percents from
-// integer cents/basis points, and this package only places them on A4
-// pages in the app's design system (Geist, neutral cards, one cyan
-// accent). Page content streams are uncompressed so rendered totals
-// stay greppable in tests and downstream tooling.
 package statementpdf
 
 import (
@@ -13,7 +6,6 @@ import (
 	"strings"
 )
 
-// GroupRow is one category/method subtotal in the breakdown table.
 type GroupRow struct {
 	Category   string
 	Method     string
@@ -22,16 +14,12 @@ type GroupRow struct {
 	Commission string
 }
 
-// CategoryShare is one category's slice of the commission, for the
-// "where it comes from" bar. Weight only sets the slice's length.
 type CategoryShare struct {
 	Name   string
 	Amount string
 	Weight int64
 }
 
-// DetailRow is one statement line in the detail table. Promo is the
-// promotional rate on top of Rate ("+1 %"), empty when there is none.
 type DetailRow struct {
 	Date       string
 	Client     string
@@ -43,13 +31,11 @@ type DetailRow struct {
 	Commission string
 }
 
-// AdjustmentRow is one frozen manual adjustment.
 type AdjustmentRow struct {
 	Reason string
 	Amount string
 }
 
-// StatementDoc carries every preformatted string of a per-rep deck.
 type StatementDoc struct {
 	WorkspaceName string
 	Currency      string
@@ -83,7 +69,6 @@ type StatementDoc struct {
 	DeltaNet           string
 }
 
-// CompanyRow is one rep in a Total Company section.
 type CompanyRow struct {
 	RepName     string
 	RepCode     string
@@ -93,7 +78,6 @@ type CompanyRow struct {
 	Net         string
 }
 
-// CompanySectionDoc groups company rows sharing one IVA mode.
 type CompanySectionDoc struct {
 	Label       string
 	Note        string
@@ -105,7 +89,6 @@ type CompanySectionDoc struct {
 	RepCount    int
 }
 
-// CompanyDoc is the cross-rep deck.
 type CompanyDoc struct {
 	WorkspaceName string
 	YearMonth     string
@@ -113,10 +96,6 @@ type CompanyDoc struct {
 	Sections      []CompanySectionDoc
 }
 
-// RenderStatement builds the per-rep deck: the payout up front on a dark
-// card, the period's key figures, where the commission comes from, the
-// breakdown and the comparison with last period; then every sale and the
-// to-the-cent verification on the following pages.
 func RenderStatement(doc StatementDoc) []byte {
 	b := newBuilder()
 	renderCover(b, doc)
@@ -225,7 +204,6 @@ func renderShares(b *builder, doc StatementDoc) {
 	b.ensure(80)
 	b.title("De dónde sale tu comisión", fmt.Sprintf("Por rubro, sobre %d ventas del período.", len(doc.DetailLines)))
 
-	// A return can leave a rubro negative; then only the signed legend is honest.
 	if proportional && total > 0 {
 		const gap = 3.0
 		free := usableW - gap*float64(len(doc.CategoryShares)-1)
@@ -353,9 +331,6 @@ func renderVerification(b *builder, doc StatementDoc) {
 	b.y += h + 10
 }
 
-// RenderCompany builds the cross-rep Total Company deck. Sections are
-// already grouped by IVA mode with per-mode subtotals; this renderer
-// never produces a single mixed-mode grand total.
 func RenderCompany(doc CompanyDoc) []byte {
 	b := newBuilder()
 	b.wordmark()

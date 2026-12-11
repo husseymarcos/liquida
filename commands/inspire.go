@@ -7,7 +7,6 @@ import (
 	"go.laravel.com/inspiring"
 )
 
-// Inspire prints an inspiring quote.
 type Inspire struct{}
 
 func (*Inspire) Name() string        { return "inspire" }

@@ -8,6 +8,7 @@ import {
     Badge,
     Button,
     Card,
+    CelebrationSticker,
     Chip,
     Count,
     Gem,
@@ -19,7 +20,6 @@ import {
     SearchInput,
     SegmentedControl,
     Select,
-    Sticker,
 } from '../components/system';
 import type { Tone } from '../components/system';
 
@@ -140,7 +140,6 @@ function Filters() {
     );
 }
 
-/** The keycaps go down when the real key is pressed. */
 function Keys() {
     const [down, setDown] = useState<string | null>(null);
     useEffect(() => {
@@ -377,8 +376,8 @@ export default function DesignSystem() {
                         <Badges />
                     </Row>
 
-                    <Row name="Sticker" note="Solo para festejar; nunca en errores de plata.">
-                        <Sticker>¡Diciembre cerrado!</Sticker>
+                    <Row name="CelebrationSticker" note="Solo para festejar; nunca en errores de plata.">
+                        <CelebrationSticker>¡Diciembre cerrado!</CelebrationSticker>
                     </Row>
 
                     <Row name="Chip" note="Filtros que se prenden con un check; los aplicados se quitan con la cruz.">

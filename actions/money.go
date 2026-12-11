@@ -6,9 +6,6 @@ import (
 	"strings"
 )
 
-// FormatCents renders integer cents in LATAM money format
-// ($ 1.234.567,89) using integer math only, matching the frontend
-// formatCents helper.
 func FormatCents(cents int64) string {
 	sign := ""
 	if cents < 0 {
@@ -32,8 +29,6 @@ func FormatCents(cents int64) string {
 	return sign + "$ " + grouped.String() + "," + frac
 }
 
-// FormatBps renders basis points as a percent label (550 → "5,5 %")
-// with integer math only, matching the frontend formatBps helper.
 func FormatBps(bps int) string {
 	sign := ""
 	if bps < 0 {
@@ -53,9 +48,6 @@ func FormatBps(bps int) string {
 	return sign + strconv.Itoa(whole) + "," + fracText + " %"
 }
 
-// FormatChangeBps renders the percent change from previous to current
-// basis points, rounded half away from zero. It returns an em dash when
-// previous is zero, where no change ratio exists.
 func FormatChangeBps(current, previous int64) string {
 	if previous == 0 {
 		return "—"

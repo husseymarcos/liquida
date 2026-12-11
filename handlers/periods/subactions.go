@@ -17,13 +17,13 @@ import (
 
 	"app/actions"
 	"app/handlers/importshared"
+	"app/handlers/shared"
 	"app/jobs"
 	"app/models"
 )
 
-// Calculate queues the period calculation job.
 func Calculate(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -42,9 +42,8 @@ func Calculate(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.periods.show", "workspace", workspace.ID, "period", period.ID)
 }
 
-// Close freezes the calculated statements after the hard checks pass.
 func Close(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -71,8 +70,6 @@ func Close(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.periods.show", "workspace", workspace.ID, "period", period.ID)
 }
 
-// AttachImportForm uploads a file against a saved template into this
-// period and queues its parsing job.
 type AttachImportForm struct {
 	TemplateID int64       `json:"template_id"`
 	File       *web.Upload `json:"file"`
@@ -86,7 +83,7 @@ func (f *AttachImportForm) Rules() validation.Rules {
 }
 
 func AttachImport(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -124,8 +121,6 @@ func AttachImport(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.periods.show", "workspace", workspace.ID, "period", period.ID)
 }
 
-// TagForm tags one unclassified subject from the inbox and saves it as a
-// category rule in the same step.
 type TagForm struct {
 	Pattern      string           `json:"pattern"`
 	CategoryName string           `json:"category_name"`
@@ -134,11 +129,8 @@ type TagForm struct {
 }
 
 func (TagForm) Authorize(r *web.Request) error {
-	workspace, _, resp := workspaceAndPeriod(r)
+	workspace, _, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
-		// workspaceAndPeriod already answered cross-workspace with a
-		// response; authorization failures surface via Fail there. Fall
-		// back to a deny so validation never runs unauthorized.
 		return auth.DenyAsNotFound()
 	}
 	return auth.Authorize(r, models.CreateCategoryRule(workspace.ID))
@@ -157,7 +149,7 @@ func (f *TagForm) Rules() validation.Rules {
 }
 
 func TagUnclassified(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}

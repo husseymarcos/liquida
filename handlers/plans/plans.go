@@ -1,30 +1,22 @@
 package plans
 
 import (
-	"encoding/json"
 	"fmt"
 	"strings"
 
 	"go.laravel.com/auth"
-	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/shared"
 	"app/models"
 )
 
-// RateRuleInput is one scoped rate: a payment method and/or a category
-// with its commission rate, optionally overriding the plan split.
-type RateRuleInput struct {
-	PaymentMethod string `json:"payment_method"`
-	Category      string `json:"category"`
-	RateBps       int    `json:"rate_bps"`
-	SplitBps      *int   `json:"split_bps"`
-}
+type RateRuleInput actions.PlanRateRule
 
 func (f *RateRuleInput) Rules() validation.Rules {
 	return validation.For(f,
@@ -35,14 +27,7 @@ func (f *RateRuleInput) Rules() validation.Rules {
 	)
 }
 
-// PromoInput is an additive bonus rate over an optional date range.
-type PromoInput struct {
-	PaymentMethod string `json:"payment_method"`
-	Category      string `json:"category"`
-	ExtraBps      int    `json:"extra_bps"`
-	StartDate     string `json:"start_date"`
-	EndDate       string `json:"end_date"`
-}
+type PromoInput actions.PlanPromo
 
 func (f *PromoInput) Rules() validation.Rules {
 	return validation.For(f,
@@ -54,8 +39,6 @@ func (f *PromoInput) Rules() validation.Rules {
 	)
 }
 
-// PlanForm is the create/edit form for an effective-dated plan. A nil
-// RepID means the workspace-default plan.
 type PlanForm struct {
 	Name           string          `json:"name"`
 	RepID          *int64          `json:"rep_id"`
@@ -78,12 +61,9 @@ func (PlanForm) Authorize(r *web.Request) error {
 		return auth.Authorize(r, models.CreateCommissionPlan(workspace.ID))
 	}
 
-	plan, err := model.FromRoute[models.CommissionPlan](r, "plan")
+	plan, err := shared.InWorkspace[models.CommissionPlan](r, workspace, "plan")
 	if err != nil {
 		return err
-	}
-	if plan.WorkspaceID != workspace.ID {
-		return auth.DenyAsNotFound()
 	}
 
 	return auth.Authorize(r, models.UpdateCommissionPlan(&plan))
@@ -113,54 +93,6 @@ func (f *PlanForm) Rules() validation.Rules {
 	)
 }
 
-// storedRules is the rules_json shape: everything about a plan that is
-// not a dedicated column.
-type storedRules struct {
-	DefaultRateBps int             `json:"default_rate_bps"`
-	RateRules      []RateRuleInput `json:"rate_rules"`
-	Promos         []PromoInput    `json:"promos"`
-}
-
-func normalize(rules storedRules) storedRules {
-	if rules.RateRules == nil {
-		rules.RateRules = []RateRuleInput{}
-	}
-	if rules.Promos == nil {
-		rules.Promos = []PromoInput{}
-	}
-	return rules
-}
-
-func toJSON(rules storedRules) (db.JSON[map[string]any], error) {
-	raw, err := json.Marshal(normalize(rules))
-	if err != nil {
-		return db.JSON[map[string]any]{}, err
-	}
-
-	var asMap map[string]any
-	if err := json.Unmarshal(raw, &asMap); err != nil {
-		return db.JSON[map[string]any]{}, err
-	}
-
-	return db.NewJSON(asMap), nil
-}
-
-func fromJSON(stored db.JSON[map[string]any]) storedRules {
-	raw, err := json.Marshal(stored.V)
-	if err != nil {
-		return normalize(storedRules{})
-	}
-
-	var rules storedRules
-	if err := json.Unmarshal(raw, &rules); err != nil {
-		return normalize(storedRules{})
-	}
-
-	return normalize(rules)
-}
-
-// planProp is the plan shape sent to Inertia pages, with rules_json
-// unpacked into typed fields the form can bind directly.
 type planProp struct {
 	ID             int64           `json:"id"`
 	Name           string          `json:"name"`
@@ -176,7 +108,7 @@ type planProp struct {
 }
 
 func toProp(plan models.CommissionPlan) planProp {
-	rules := fromJSON(plan.RulesJSON)
+	rules := actions.ReadPlanRules(plan.RulesJSON)
 
 	prop := planProp{
 		ID:             plan.ID,
@@ -187,8 +119,14 @@ func toProp(plan models.CommissionPlan) planProp {
 		IvaRateBps:     plan.IvaRateBps,
 		SplitBps:       plan.SplitBps,
 		DefaultRateBps: rules.DefaultRateBps,
-		RateRules:      rules.RateRules,
-		Promos:         rules.Promos,
+		RateRules:      make([]RateRuleInput, len(rules.RateRules)),
+		Promos:         make([]PromoInput, len(rules.Promos)),
+	}
+	for i, rule := range rules.RateRules {
+		prop.RateRules[i] = RateRuleInput(rule)
+	}
+	for i, promo := range rules.Promos {
+		prop.Promos[i] = PromoInput(promo)
 	}
 	if plan.Rep != nil {
 		name := plan.Rep.Name
@@ -223,27 +161,6 @@ func repOptions(r *web.Request, workspaceID int64) ([]repOption, error) {
 	return options, nil
 }
 
-func workspaceAndPlan(r *web.Request) (models.Workspace, models.CommissionPlan, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.CommissionPlan{}, web.Fail(err)
-	}
-
-	plan, err := model.FromRoute[models.CommissionPlan](r, "plan")
-	if err != nil {
-		return workspace, plan, web.Fail(err)
-	}
-	if plan.WorkspaceID != workspace.ID {
-		return workspace, plan, shared.NotFound()
-	}
-
-	return workspace, plan, nil
-}
-
-// checkPlanSemantics covers the rules field rules cannot express:
-// a rate rule needs a dimension, promo dates must be ordered, the rep
-// must belong to the workspace, and only one plan may cover a rep (or
-// the workspace default) for a given valid_from.
 func checkPlanSemantics(r *web.Request, workspace models.Workspace, form PlanForm, excludePlanID int64) *web.Response {
 	var invalid validation.Errors
 
@@ -298,14 +215,21 @@ func checkPlanSemantics(r *web.Request, workspace models.Workspace, form PlanFor
 	return nil
 }
 
-func applyForm(plan *models.CommissionPlan, form PlanForm) error {
-	rulesJSON, err := toJSON(storedRules{
+func applyForm(plan *models.CommissionPlan, form PlanForm) *web.Response {
+	rules := actions.PlanRules{
 		DefaultRateBps: form.DefaultRateBps,
-		RateRules:      form.RateRules,
-		Promos:         form.Promos,
-	})
+		RateRules:      make([]actions.PlanRateRule, len(form.RateRules)),
+		Promos:         make([]actions.PlanPromo, len(form.Promos)),
+	}
+	for i, rule := range form.RateRules {
+		rules.RateRules[i] = actions.PlanRateRule(rule)
+	}
+	for i, promo := range form.Promos {
+		rules.Promos[i] = actions.PlanPromo(promo)
+	}
+	rulesJSON, err := rules.JSON()
 	if err != nil {
-		return err
+		return web.Fail(err)
 	}
 
 	plan.Name = form.Name
@@ -316,6 +240,9 @@ func applyForm(plan *models.CommissionPlan, form PlanForm) error {
 	plan.SplitBps = form.SplitBps
 	plan.RulesJSON = rulesJSON
 
+	if err := actions.EnginePlan(*plan).Validate(); err != nil {
+		return web.Invalid("name", "El plan no se puede calcular con estas tasas, reparto o promociones. Revisalos.")
+	}
 	return nil
 }
 
@@ -392,8 +319,8 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	plan := models.CommissionPlan{WorkspaceID: workspace.ID}
-	if err := applyForm(&plan, form); err != nil {
-		return web.Fail(err)
+	if resp := applyForm(&plan, form); resp != nil {
+		return resp
 	}
 	if err := model.Create(r, &plan); err != nil {
 		return web.Fail(err)
@@ -404,7 +331,7 @@ func Store(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	workspace, plan, resp := workspaceAndPlan(r)
+	workspace, plan, resp := shared.WorkspaceAnd[models.CommissionPlan](r, "plan")
 	if resp != nil {
 		return resp
 	}
@@ -438,7 +365,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	workspace, plan, resp := workspaceAndPlan(r)
+	workspace, plan, resp := shared.WorkspaceAnd[models.CommissionPlan](r, "plan")
 	if resp != nil {
 		return resp
 	}
@@ -447,8 +374,8 @@ func Update(r *web.Request) *web.Response {
 		return resp
 	}
 
-	if err := applyForm(&plan, form); err != nil {
-		return web.Fail(err)
+	if resp := applyForm(&plan, form); resp != nil {
+		return resp
 	}
 	if err := model.Save(r, &plan); err != nil {
 		return web.Fail(err)
@@ -459,7 +386,7 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, plan, resp := workspaceAndPlan(r)
+	workspace, plan, resp := shared.WorkspaceAnd[models.CommissionPlan](r, "plan")
 	if resp != nil {
 		return resp
 	}

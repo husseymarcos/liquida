@@ -3,11 +3,13 @@ package actions
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
 	"strconv"
 	"strings"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -16,24 +18,50 @@ import (
 	"app/models"
 )
 
-type repCalculation struct {
-	repID   int64
-	plan    models.CommissionPlan
-	engine  commission.Statement
-	repTxns []models.Transaction
-	repAdjs []models.Adjustment
+type periodInputs struct {
+	period      models.Period
+	plans       []commission.Plan
+	categorizer *commission.Categorizer
+	txns        []models.Transaction
+	adjs        []models.Adjustment
 }
 
-func activeRepIDs(txns []models.Transaction, adjs []models.Adjustment) []int64 {
+func loadPeriodInputs(ctx context.Context, period models.Period) (periodInputs, error) {
+	in := periodInputs{period: period}
+	var err error
+	if in.plans, err = loadEnginePlans(ctx, period.WorkspaceID); err != nil {
+		return in, err
+	}
+	if in.categorizer, err = loadCategorizer(ctx, period.WorkspaceID); err != nil {
+		return in, err
+	}
+	in.txns, err = model.Query[models.Transaction]().
+		WhereEq("workspace_id", period.WorkspaceID).
+		WhereEq("period_id", period.ID).
+		OrderBy("occurred_on").
+		OrderBy("id").
+		Get(ctx)
+	if err != nil {
+		return in, err
+	}
+	in.adjs, err = model.Query[models.Adjustment]().
+		WhereEq("workspace_id", period.WorkspaceID).
+		WhereEq("period_id", period.ID).
+		OrderBy("id").
+		Get(ctx)
+	return in, err
+}
+
+func (in periodInputs) repIDs() []int64 {
 	seen := map[int64]bool{}
 	var ids []int64
-	for _, txn := range txns {
+	for _, txn := range in.txns {
 		if txn.RepID != nil && !seen[*txn.RepID] {
 			seen[*txn.RepID] = true
 			ids = append(ids, *txn.RepID)
 		}
 	}
-	for _, adj := range adjs {
+	for _, adj := range in.adjs {
 		if !seen[adj.RepID] {
 			seen[adj.RepID] = true
 			ids = append(ids, adj.RepID)
@@ -43,10 +71,127 @@ func activeRepIDs(txns []models.Transaction, adjs []models.Adjustment) []int64 {
 	return ids
 }
 
-// CalculatePeriod recalculates every draft statement for a period from
-// its transactions, category rules, effective-dated plans and manual
-// adjustments. It moves a draft period to review and persists the live
-// guardrail warnings. Closed periods are never recalculated.
+func (in periodInputs) missingPlanRepIDs() ([]int64, error) {
+	missing := []int64{}
+	for _, repID := range in.repIDs() {
+		_, err := commission.ResolvePlan(in.plans, in.period.YearMonth, strconv.FormatInt(repID, 10))
+		switch {
+		case errors.Is(err, commission.ErrNoActivePlan):
+			missing = append(missing, repID)
+		case err != nil:
+			return nil, fmt.Errorf("rep %d plan: %w", repID, err)
+		}
+	}
+	return missing, nil
+}
+
+type calculatedLine struct {
+	commission.Line
+	source models.Transaction
+}
+
+type repCalculation struct {
+	repID   int64
+	planID  int64
+	ivaMode models.IvaMode
+	engine  commission.Statement
+	lines   []calculatedLine
+	adjs    []models.Adjustment
+}
+
+func transactionRef(txn models.Transaction) string {
+	return "txn-" + strconv.FormatInt(txn.ID, 10)
+}
+
+func engineTransaction(txn models.Transaction, category string) commission.Transaction {
+	method := ""
+	if txn.PaymentMethod != nil {
+		method = *txn.PaymentMethod
+	}
+	return commission.Transaction{
+		Ref:           transactionRef(txn),
+		RepID:         strconv.FormatInt(*txn.RepID, 10),
+		ClientName:    txn.ClientName,
+		Category:      category,
+		PaymentMethod: method,
+		GrossCents:    txn.GrossCents,
+		OccurredOn:    txn.OccurredOn.In(time.UTC),
+		SourceKind:    commission.SourceKind(txn.SourceKind),
+	}
+}
+
+func calculateReps(in periodInputs, categories map[int64]string) ([]repCalculation, error) {
+	var results []repCalculation
+	for _, repID := range in.repIDs() {
+		repIDStr := strconv.FormatInt(repID, 10)
+		plan, err := commission.ResolvePlan(in.plans, in.period.YearMonth, repIDStr)
+		if errors.Is(err, commission.ErrNoActivePlan) {
+			continue
+		}
+		if err != nil {
+			return nil, fmt.Errorf("rep %d plan: %w", repID, err)
+		}
+		planID, err := strconv.ParseInt(plan.ID, 10, 64)
+		if err != nil {
+			return nil, fmt.Errorf("rep %d plan id: %w", repID, err)
+		}
+
+		sources := map[string]models.Transaction{}
+		var engineTxns []commission.Transaction
+		for _, txn := range in.txns {
+			if txn.RepID == nil || *txn.RepID != repID {
+				continue
+			}
+			sources[transactionRef(txn)] = txn
+			engineTxns = append(engineTxns, engineTransaction(txn, categories[txn.ID]))
+		}
+
+		var repAdjs []models.Adjustment
+		var engineAdjs []commission.Adjustment
+		for _, adj := range in.adjs {
+			if adj.RepID != repID {
+				continue
+			}
+			repAdjs = append(repAdjs, adj)
+			engineAdjs = append(engineAdjs, commission.Adjustment{
+				RepID:       repIDStr,
+				AmountCents: adj.AmountCents,
+				Reason:      adj.Reason,
+			})
+		}
+
+		stmt, err := commission.Calculate(commission.CalculateInput{
+			Plan:         plan,
+			YearMonth:    in.period.YearMonth,
+			RepID:        repIDStr,
+			Transactions: engineTxns,
+			Adjustments:  engineAdjs,
+		})
+		if err != nil {
+			return nil, fmt.Errorf("rep %d calculate: %w", repID, err)
+		}
+
+		lines := make([]calculatedLine, len(stmt.Lines))
+		for i, line := range stmt.Lines {
+			source, ok := sources[line.TransactionRef]
+			if !ok {
+				return nil, fmt.Errorf("rep %d: engine line %q has no source transaction", repID, line.TransactionRef)
+			}
+			lines[i] = calculatedLine{Line: line, source: source}
+		}
+
+		results = append(results, repCalculation{
+			repID:   repID,
+			planID:  planID,
+			ivaMode: models.IvaMode(plan.IVAMode),
+			engine:  stmt,
+			lines:   lines,
+			adjs:    repAdjs,
+		})
+	}
+	return results, nil
+}
+
 func CalculatePeriod(ctx context.Context, period models.Period) error {
 	fresh, err := model.Find[models.Period](ctx, period.ID)
 	switch {
@@ -60,138 +205,21 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 		return ErrPeriodClosed
 	}
 
-	enginePlans, _, err := loadEnginePlans(ctx, period.WorkspaceID)
+	in, err := loadPeriodInputs(ctx, period)
 	if err != nil {
 		return err
 	}
-	categorizer, err := loadCategorizer(ctx, period.WorkspaceID)
+	analysis := analyzeTransactions(in.txns, in.categorizer)
+	resolved := analysis.categories
+	results, err := calculateReps(in, resolved)
 	if err != nil {
 		return err
 	}
-
-	txns, err := model.Query[models.Transaction]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("occurred_on").
-		OrderBy("id").
-		Get(ctx)
+	missingPlan, err := in.missingPlanRepIDs()
 	if err != nil {
 		return err
 	}
-	adjs, err := model.Query[models.Adjustment]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return err
-	}
-
-	resolved, _, warnings, _, _, _, _, unassigned := analyzeTransactions(txns, categorizer)
-
-	var missingPlan []int64
-	var results []repCalculation
-	for _, repID := range activeRepIDs(txns, adjs) {
-		repIDStr := strconv.FormatInt(repID, 10)
-		plan, err := commission.ResolvePlan(enginePlans, period.YearMonth, repIDStr)
-		if errors.Is(err, commission.ErrNoActivePlan) {
-			missingPlan = append(missingPlan, repID)
-			continue
-		}
-		if err != nil {
-			return fmt.Errorf("rep %d plan: %w", repID, err)
-		}
-
-		var repTxns []models.Transaction
-		var engineTxns []commission.Transaction
-		for _, txn := range txns {
-			if txn.RepID == nil || *txn.RepID != repID {
-				continue
-			}
-			repTxns = append(repTxns, txn)
-			ref := ""
-			if txn.ExternalRef != nil {
-				ref = strings.TrimSpace(*txn.ExternalRef)
-			}
-			if ref == "" {
-				ref = "txn-" + strconv.FormatInt(txn.ID, 10)
-			}
-			method := ""
-			if txn.PaymentMethod != nil {
-				method = *txn.PaymentMethod
-			}
-			engineTxns = append(engineTxns, commission.Transaction{
-				Ref:           ref,
-				RepID:         repIDStr,
-				ClientName:    txn.ClientName,
-				Category:      resolved[txn.ID],
-				PaymentMethod: method,
-				GrossCents:    txn.GrossCents,
-				OccurredOn:    txn.OccurredOn.In(locUTC()),
-				SourceKind:    commission.SourceKind(txn.SourceKind),
-			})
-		}
-
-		var repAdjs []models.Adjustment
-		var engineAdjs []commission.Adjustment
-		for _, adj := range adjs {
-			if adj.RepID != repID {
-				continue
-			}
-			repAdjs = append(repAdjs, adj)
-			engineAdjs = append(engineAdjs, commission.Adjustment{
-				RepID:       repIDStr,
-				AmountCents: adj.AmountCents,
-				Reason:      adj.Reason,
-			})
-		}
-
-		planID, err := strconv.ParseInt(plan.ID, 10, 64)
-		if err != nil {
-			return fmt.Errorf("rep %d plan id: %w", repID, err)
-		}
-		planStmt, err := commission.Calculate(commission.CalculateInput{
-			Plan:         plan,
-			YearMonth:    period.YearMonth,
-			RepID:        repIDStr,
-			Transactions: engineTxns,
-			Adjustments:  engineAdjs,
-		})
-		if err != nil {
-			return fmt.Errorf("rep %d calculate: %w", repID, err)
-		}
-
-		results = append(results, repCalculation{
-			repID:   repID,
-			plan:    models.CommissionPlan{ID: planID, IvaMode: models.IvaMode(plan.IVAMode)},
-			engine:  planStmt,
-			repTxns: repTxns,
-			repAdjs: repAdjs,
-		})
-	}
-
-	if len(missingPlan) > 0 {
-		// Insert after any unclassified warning, mirroring guardrail order.
-		w := GuardrailWarning{
-			Code:    "missing_plan",
-			Message: "Hay vendedores con movimientos sin un plan de comisión vigente para este mes.",
-			Count:   len(missingPlan),
-		}
-		insertAt := 0
-		if len(warnings) > 0 && warnings[0].Code == string(commission.WarningUnclassifiedItems) {
-			insertAt = 1
-		}
-		warnings = append(warnings, GuardrailWarning{})
-		copy(warnings[insertAt+1:], warnings[insertAt:])
-		warnings[insertAt] = w
-	}
-	if unassigned > 0 {
-		warnings = append(warnings, GuardrailWarning{
-			Code:    "unassigned_transactions",
-			Message: fmt.Sprintf("%d movimiento(s) no tienen vendedor asignado y no entran en ninguna liquidación.", unassigned),
-			Count:   unassigned,
-		})
-	}
+	warnings := periodWarnings(analysis, len(missingPlan))
 
 	return db.Transaction(ctx, func(tx context.Context) error {
 		if _, err := model.Query[models.Statement]().
@@ -201,8 +229,8 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 			return err
 		}
 
-		for i := range txns {
-			txn := txns[i]
+		for i := range in.txns {
+			txn := in.txns[i]
 			current := ""
 			if txn.ResolvedCategory != nil {
 				current = *txn.ResolvedCategory
@@ -216,89 +244,8 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 		}
 
 		for _, result := range results {
-			groups := make([]SummaryGroup, len(result.engine.Groups))
-			for i, g := range result.engine.Groups {
-				groups[i] = SummaryGroup{
-					Category:        g.Category,
-					PaymentMethod:   g.PaymentMethod,
-					LineCount:       g.LineCount,
-					GrossCents:      g.GrossCents,
-					BaseCents:       g.BaseCents,
-					CommissionCents: g.CommissionCents,
-				}
-			}
-			summaryAdjs := make([]summaryAdjustment, len(result.repAdjs))
-			for i, adj := range result.repAdjs {
-				summaryAdjs[i] = summaryAdjustment{
-					AmountCents:  adj.AmountCents,
-					Reason:       adj.Reason,
-					AdjustmentID: adj.ID,
-				}
-			}
-			summary := statementSummary{
-				Groups:            groups,
-				BaseVolumeCents:   result.engine.BaseVolumeCents,
-				LineCount:         len(result.engine.Lines),
-				UnclassifiedCount: result.engine.UnclassifiedCount,
-				Adjustments:       summaryAdjs,
-			}
-			summaryJSON, err := summaryToJSON(summary)
-			if err != nil {
+			if err := persistStatement(tx, period, result); err != nil {
 				return err
-			}
-
-			planID := result.plan.ID
-			stmt := models.Statement{
-				WorkspaceID:      period.WorkspaceID,
-				PeriodID:         period.ID,
-				RepID:            result.repID,
-				PlanID:           &planID,
-				GrossVolumeCents: result.engine.GrossVolumeCents,
-				CommissionCents:  result.engine.CommissionCents,
-				AdjustmentsCents: result.engine.AdjustmentsCents,
-				NetPayoutCents:   result.engine.NetPayoutCents,
-				IvaMode:          result.plan.IvaMode,
-				SummaryJSON:      summaryJSON,
-				Status:           models.StatementDraft,
-			}
-			if err := model.Create(tx, &stmt); err != nil {
-				return err
-			}
-
-			for i, line := range result.engine.Lines {
-				src := result.repTxns[i]
-				txnID := src.ID
-				occurredOn := src.OccurredOn
-				clientName := src.ClientName
-				category := line.Category
-				method := line.PaymentMethod
-				var externalRef *string
-				if src.ExternalRef != nil && strings.TrimSpace(*src.ExternalRef) != "" {
-					ref := strings.TrimSpace(*src.ExternalRef)
-					externalRef = &ref
-				}
-				grossCents := line.GrossCents
-				lineRow := models.StatementLine{
-					WorkspaceID:      period.WorkspaceID,
-					StatementID:      stmt.ID,
-					TransactionID:    &txnID,
-					Description:      lineDescription(src, line.Category),
-					BaseCents:        line.BaseCents,
-					EffectiveRateBps: line.RateBps + line.PromoBps,
-					SplitBps:         line.SplitBps,
-					IvaAdjusted:      result.plan.IvaMode == models.IvaExcluded,
-					CommissionCents:  line.CommissionCents,
-					OccurredOn:       &occurredOn,
-					ClientName:       &clientName,
-					Category:         &category,
-					PaymentMethod:    &method,
-					ExternalRef:      externalRef,
-					GrossCents:       &grossCents,
-					PromoBps:         line.PromoBps,
-				}
-				if err := model.Create(tx, &lineRow); err != nil {
-					return err
-				}
 			}
 		}
 
@@ -313,19 +260,106 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 	})
 }
 
-func summaryToJSON(summary statementSummary) (db.JSON[map[string]any], error) {
+func persistStatement(tx context.Context, period models.Period, result repCalculation) error {
+	groups := make([]SummaryGroup, len(result.engine.Groups))
+	for i, g := range result.engine.Groups {
+		groups[i] = SummaryGroup{
+			Category:        g.Category,
+			PaymentMethod:   g.PaymentMethod,
+			LineCount:       g.LineCount,
+			GrossCents:      g.GrossCents,
+			BaseCents:       g.BaseCents,
+			CommissionCents: g.CommissionCents,
+		}
+	}
+	summaryAdjs := make([]SnapshotAdjustment, len(result.adjs))
+	for i, adj := range result.adjs {
+		summaryAdjs[i] = SnapshotAdjustment{
+			AmountCents:  adj.AmountCents,
+			Reason:       adj.Reason,
+			AdjustmentID: adj.ID,
+		}
+	}
+	summaryJSON, err := summaryToJSON(StatementSummary{
+		Groups:            groups,
+		BaseVolumeCents:   result.engine.BaseVolumeCents,
+		LineCount:         len(result.lines),
+		UnclassifiedCount: result.engine.UnclassifiedCount,
+		Adjustments:       summaryAdjs,
+	})
+	if err != nil {
+		return err
+	}
+
+	planID := result.planID
+	stmt := models.Statement{
+		WorkspaceID:      period.WorkspaceID,
+		PeriodID:         period.ID,
+		RepID:            result.repID,
+		PlanID:           &planID,
+		GrossVolumeCents: result.engine.GrossVolumeCents,
+		CommissionCents:  result.engine.CommissionCents,
+		AdjustmentsCents: result.engine.AdjustmentsCents,
+		NetPayoutCents:   result.engine.NetPayoutCents,
+		IvaMode:          result.ivaMode,
+		SummaryJSON:      summaryJSON,
+		Status:           models.StatementDraft,
+	}
+	if err := model.Create(tx, &stmt); err != nil {
+		return err
+	}
+
+	for _, line := range result.lines {
+		src := line.source
+		txnID := src.ID
+		occurredOn := src.OccurredOn
+		clientName := src.ClientName
+		category := line.Category
+		method := line.PaymentMethod
+		grossCents := line.GrossCents
+		var externalRef *string
+		if src.ExternalRef != nil && strings.TrimSpace(*src.ExternalRef) != "" {
+			ref := strings.TrimSpace(*src.ExternalRef)
+			externalRef = &ref
+		}
+		row := models.StatementLine{
+			WorkspaceID:      period.WorkspaceID,
+			StatementID:      stmt.ID,
+			TransactionID:    &txnID,
+			Description:      lineDescription(src, line.Category),
+			BaseCents:        line.BaseCents,
+			EffectiveRateBps: line.RateBps + line.PromoBps,
+			SplitBps:         line.SplitBps,
+			IvaAdjusted:      result.ivaMode == models.IvaExcluded,
+			CommissionCents:  line.CommissionCents,
+			OccurredOn:       &occurredOn,
+			ClientName:       &clientName,
+			Category:         &category,
+			PaymentMethod:    &method,
+			ExternalRef:      externalRef,
+			GrossCents:       &grossCents,
+			PromoBps:         line.PromoBps,
+		}
+		if err := model.Create(tx, &row); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func summaryToJSON(summary StatementSummary) (db.JSON[map[string]any], error) {
 	if summary.Groups == nil {
 		summary.Groups = []SummaryGroup{}
 	}
 	if summary.Adjustments == nil {
-		summary.Adjustments = []summaryAdjustment{}
+		summary.Adjustments = []SnapshotAdjustment{}
 	}
-	raw, err := marshalJSON(summary)
+	raw, err := json.Marshal(summary)
 	if err != nil {
 		return db.JSON[map[string]any]{}, err
 	}
 	var asMap map[string]any
-	if err := unmarshalJSON(raw, &asMap); err != nil {
+	if err := json.Unmarshal(raw, &asMap); err != nil {
 		return db.JSON[map[string]any]{}, err
 	}
 	return db.NewJSON(asMap), nil

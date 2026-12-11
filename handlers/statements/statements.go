@@ -1,6 +1,3 @@
-// Package statements serves frozen statement exports: the
-// line-by-line audit CSV, the branded PDF deck (rendered by
-// jobs.RenderStatementPDFJob) and the admin Total Company views.
 package statements
 
 import (
@@ -45,60 +42,21 @@ func toPeriodProp(period models.Period) periodProp {
 	}
 }
 
-func workspaceAndPeriod(r *web.Request) (models.Workspace, models.Period, *web.Response) {
-	workspace, err := shared.Workspace(r)
-	if err != nil {
-		return workspace, models.Period{}, web.Fail(err)
-	}
-	period, err := model.FromRoute[models.Period](r, "period")
-	if err != nil {
-		return workspace, period, web.Fail(err)
-	}
-	if period.WorkspaceID != workspace.ID {
-		return workspace, period, shared.NotFound()
-	}
-	return workspace, period, nil
-}
-
 func workspacePeriodAndStatement(r *web.Request) (models.Workspace, models.Period, models.Statement, *web.Response) {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return workspace, period, models.Statement{}, resp
 	}
-	statement, err := model.FromRoute[models.Statement](r, "statement")
+	statement, err := model.Query[models.Statement]().
+		WhereEq("workspace_id", workspace.ID).
+		WhereEq("period_id", period.ID).
+		FromRoute(r, "statement")
 	if err != nil {
 		return workspace, period, statement, web.Fail(err)
-	}
-	if statement.WorkspaceID != workspace.ID || statement.PeriodID != period.ID {
-		return workspace, period, statement, shared.NotFound()
 	}
 	return workspace, period, statement, nil
 }
 
-func fileStem(repCode, yearMonth string) string {
-	return sanitize(repCode) + "-" + yearMonth
-}
-
-func sanitize(value string) string {
-	var out strings.Builder
-	for _, r := range value {
-		switch {
-		case r >= 'a' && r <= 'z', r >= 'A' && r <= 'Z', r >= '0' && r <= '9', r == '-', r == '_':
-			out.WriteRune(r)
-		default:
-			out.WriteByte('-')
-		}
-	}
-	stem := strings.Trim(out.String(), "-")
-	if stem == "" {
-		return "vendedor"
-	}
-	return stem
-}
-
-// AuditCSV streams the line-by-line audit export for one statement:
-// every frozen line, every frozen adjustment and closing totals rows
-// that reconcile to the statement totals to the cent.
 func AuditCSV(r *web.Request) *web.Response {
 	_, period, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
@@ -117,12 +75,10 @@ func AuditCSV(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	name := fmt.Sprintf("auditoria-%s.csv", fileStem(report.Rep.Code, period.YearMonth))
+	name := fmt.Sprintf("auditoria-%s.csv", shared.FileStem(report.Rep.Code, period.YearMonth))
 	return web.Attachment(name, bytes.NewReader(data))
 }
 
-// RenderPDF queues the branded PDF (and audit CSV snapshot) rendering
-// job for one statement.
 func RenderPDF(r *web.Request) *web.Response {
 	workspace, period, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
@@ -140,9 +96,6 @@ func RenderPDF(r *web.Request) *web.Response {
 	return web.RedirectRoute("workspaces.periods.show", "workspace", workspace.ID, "period", period.ID)
 }
 
-// ShowPDF downloads the rendered PDF deck. When no render exists yet
-// it runs the render job synchronously first, so the download always
-// reflects the frozen snapshot.
 func ShowPDF(r *web.Request) *web.Response {
 	_, period, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
@@ -185,15 +138,12 @@ func ShowPDF(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	name := fmt.Sprintf("liquidacion-%s.pdf", fileStem(rep.Code, period.YearMonth))
+	name := fmt.Sprintf("liquidacion-%s.pdf", shared.FileStem(rep.Code, period.YearMonth))
 	return web.DiskDownload(storage.From(r), *statement.PdfPath, name)
 }
 
-// TotalCompany renders the cross-rep summary page, grouped by IVA
-// mode so gross-of-IVA and net-of-IVA figures are never summed
-// together without labeling.
 func TotalCompany(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}
@@ -219,10 +169,8 @@ func TotalCompany(r *web.Request) *web.Response {
 	})
 }
 
-// TotalCompanyPDF downloads the cross-rep summary deck with the same
-// per-IVA-mode separation as the page.
 func TotalCompanyPDF(r *web.Request) *web.Response {
-	workspace, period, resp := workspaceAndPeriod(r)
+	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
 	if resp != nil {
 		return resp
 	}

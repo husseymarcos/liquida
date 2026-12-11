@@ -11,11 +11,6 @@ import (
 	"app/models"
 )
 
-// PortalStatement is one statement snapshot shaped for the public rep
-// portal: frozen totals, the per-category/method breakdown, and the
-// frozen manual adjustments. It carries no workspace settings and no
-// other rep's data; download URLs are added by the portal handler,
-// which owns the token.
 type PortalStatement struct {
 	StatementID      int64                `json:"statement_id"`
 	YearMonth        string               `json:"year_month"`
@@ -32,8 +27,6 @@ type PortalStatement struct {
 	HasPDF           bool                 `json:"has_pdf"`
 }
 
-// PortalHistoryItem is one older closed statement for the portal
-// history list.
 type PortalHistoryItem struct {
 	StatementID    int64  `json:"statement_id"`
 	YearMonth      string `json:"year_month"`
@@ -41,10 +34,6 @@ type PortalHistoryItem struct {
 	NetPayoutCents int64  `json:"net_payout_cents"`
 }
 
-// PortalPacing compares the in-progress period through its latest
-// transaction day against the same day-of-month in the previous
-// statement's period, with month-end projections. Change rates are
-// basis points; nil means the previous total was zero.
 type PortalPacing struct {
 	CurrentYearMonth         string  `json:"current_year_month"`
 	PreviousYearMonth        *string `json:"previous_year_month"`
@@ -60,9 +49,6 @@ type PortalPacing struct {
 	CommissionChangeBps      *int64  `json:"commission_change_bps"`
 }
 
-// PortalData is everything the public portal page shows for one rep:
-// the latest closed statement, the optional in-progress statement
-// with its pacing, and older closed statements.
 type PortalData struct {
 	WorkspaceName string              `json:"workspace_name"`
 	RepName       string              `json:"rep_name"`
@@ -78,9 +64,6 @@ type portalDatedStatement struct {
 	period    models.Period
 }
 
-// LoadPortalData assembles the portal view for one rep from that
-// rep's frozen statements only, every query scoped to the rep's
-// workspace.
 func LoadPortalData(ctx context.Context, rep models.Rep) (PortalData, error) {
 	data := PortalData{
 		RepName: rep.Name,
@@ -188,14 +171,7 @@ func LoadPortalData(ctx context.Context, rep models.Rep) (PortalData, error) {
 }
 
 func toPortalStatement(stmt models.Statement, period models.Period) PortalStatement {
-	groups := GroupsFromSummary(stmt.SummaryJSON)
-	if groups == nil {
-		groups = []SummaryGroup{}
-	}
-	adjustments := AdjustmentsFromSummary(stmt.SummaryJSON)
-	if adjustments == nil {
-		adjustments = []SnapshotAdjustment{}
-	}
+	summary := ReadSummary(stmt.SummaryJSON)
 	hasPDF := stmt.PdfPath != nil && strings.TrimSpace(*stmt.PdfPath) != ""
 	return PortalStatement{
 		StatementID:      stmt.ID,
@@ -208,16 +184,12 @@ func toPortalStatement(stmt models.Statement, period models.Period) PortalStatem
 		NetPayoutCents:   stmt.NetPayoutCents,
 		IvaMode:          stmt.IvaMode,
 		IvaLabel:         IvaModeLabel(stmt.IvaMode),
-		Groups:           groups,
-		Adjustments:      adjustments,
+		Groups:           summary.Groups,
+		Adjustments:      summary.Adjustments,
 		HasPDF:           hasPDF,
 	}
 }
 
-// loadPortalPacing runs the pure commission pacing engine over the
-// frozen lines of the in-progress and previous statements. The
-// through-day is the latest transaction day present in the current
-// period, so day 1..N of each period compares apples to apples.
 func loadPortalPacing(ctx context.Context, rep models.Rep, current portalDatedStatement, previous *portalDatedStatement) (*PortalPacing, error) {
 	currentLines, throughDay, err := portalLines(ctx, rep, current.statement)
 	if err != nil {
@@ -264,10 +236,6 @@ func loadPortalPacing(ctx context.Context, rep models.Rep, current portalDatedSt
 	}, nil
 }
 
-// portalLines converts one statement's frozen lines to engine lines,
-// resolving the date and gross amount from the source transaction
-// when the snapshot columns are empty. It also returns the latest
-// day-of-month present.
 func portalLines(ctx context.Context, rep models.Rep, stmt models.Statement) ([]commission.Line, int, error) {
 	lines, err := model.Query[models.StatementLine]().
 		WhereEq("workspace_id", rep.WorkspaceID).
@@ -277,60 +245,10 @@ func portalLines(ctx context.Context, rep models.Rep, stmt models.Statement) ([]
 	if err != nil {
 		return nil, 0, err
 	}
-
-	txnByID := map[int64]models.Transaction{}
-	var txnIDs []int64
-	for _, line := range lines {
-		if line.TransactionID != nil {
-			txnIDs = append(txnIDs, *line.TransactionID)
-		}
+	details, err := frozenLineDetails(ctx, rep.WorkspaceID, lines)
+	if err != nil {
+		return nil, 0, err
 	}
-	if len(txnIDs) > 0 {
-		txns, err := model.Query[models.Transaction]().
-			WhereEq("workspace_id", rep.WorkspaceID).
-			WhereIn("id", txnIDs).
-			Get(ctx)
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, txn := range txns {
-			txnByID[txn.ID] = txn
-		}
-	}
-
-	engineLines := make([]commission.Line, 0, len(lines))
-	throughDay := 0
-	for _, line := range lines {
-		var occurred int
-		var occurredOn = line.OccurredOn
-		if occurredOn != nil {
-			occurred = occurredOn.Day
-		} else if line.TransactionID != nil {
-			if txn, ok := txnByID[*line.TransactionID]; ok {
-				occurred = txn.OccurredOn.Day
-				d := txn.OccurredOn
-				occurredOn = &d
-			}
-		}
-		if occurredOn == nil {
-			continue
-		}
-		gross := int64(0)
-		if line.GrossCents != nil {
-			gross = *line.GrossCents
-		} else if line.TransactionID != nil {
-			if txn, ok := txnByID[*line.TransactionID]; ok {
-				gross = txn.GrossCents
-			}
-		}
-		if occurred > throughDay {
-			throughDay = occurred
-		}
-		engineLines = append(engineLines, commission.Line{
-			OccurredOn:      occurredOn.In(locUTC()),
-			GrossCents:      gross,
-			CommissionCents: line.CommissionCents,
-		})
-	}
+	engineLines, throughDay := pacingLines(details)
 	return engineLines, throughDay, nil
 }

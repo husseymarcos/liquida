@@ -70,8 +70,6 @@ func TestReconcileStatementRoundTrip(t *testing.T) {
 	txs := []Transaction{
 		{Ref: "a", Category: "Phones", PaymentMethod: "card", GrossCents: 10000, OccurredOn: day(3, 31)},
 		{Ref: "b", Category: "Phones", PaymentMethod: "cash", GrossCents: 5000, OccurredOn: day(3, 31)},
-		// Secondary coverage reaches the primary coverage here, but
-		// is exercised in the warnings test below.
 		{Ref: "s", GrossCents: 10000, OccurredOn: day(3, 31), SourceKind: SourceSecondaryTransfers},
 	}
 	stmt := mustCalculate(t, CalculateInput{Plan: plan, YearMonth: "2025-03", Transactions: txs})
@@ -79,7 +77,7 @@ func TestReconcileStatementRoundTrip(t *testing.T) {
 	if err != nil || !report.Balanced {
 		t.Fatalf("report = %+v, err = %v; want balanced, nil", report, err)
 	}
-	if report.LineTotalCents != 2500 { // (10000+5000+10000) at 10%
+	if report.LineTotalCents != 2500 {
 		t.Errorf("line total = %d, want 2500", report.LineTotalCents)
 	}
 }

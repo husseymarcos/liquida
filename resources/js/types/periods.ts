@@ -163,7 +163,6 @@ export const PERIOD_STATUS_LABELS: Record<PeriodStatus, string> = {
     closed: 'Cerrado',
 };
 
-/** Parses a pesos amount typed by the admin (e.g. "1234,56") into integer cents without floating-point math. Returns null when invalid. */
 export function parsePesosToCents(value: string): number | null {
     const trimmed = value.trim().replace(/\$/g, '').trim();
     if (!trimmed) {

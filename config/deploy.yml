@@ -1,6 +1,3 @@
-# Kamal 2 deploy for Liquida on bulbasaur (coexists with Knowable behind the
-# shared kamal-proxy: routing is by Host header, TLS is per-host).
-# The domain defaults to liquida.co; override with LIQUIDA_DOMAIN in .env.deploy.
 service: liquida
 image: husseymarcos/liquida
 

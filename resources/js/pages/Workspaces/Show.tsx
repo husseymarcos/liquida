@@ -41,18 +41,15 @@ const CATEGORY_COLORS = ['var(--color-fg)', 'var(--color-accent)', 'var(--color-
 
 const cardClass = 'ds-card min-w-0 p-5 sm:p-6';
 
-/** "diciembre de 2026" → "diciembre". */
 function monthOf(label: string): string {
     return label.split(' ')[0] ?? label;
 }
 
-/** "diciembre de 2026" → "Dic". */
 function shortMonth(label: string): string {
     const month = monthOf(label);
     return month.charAt(0).toUpperCase() + month.slice(1, 3);
 }
 
-/** Basis points as a signed percent label (2500 → "+25%"). Display only. */
 function changeLabel(bps: number): string {
     const sign = bps > 0 ? '+' : bps < 0 ? '−' : '';
     return `${sign}${(Math.abs(bps) / 100).toLocaleString('es-AR', { maximumFractionDigits: 1 })}%`;
@@ -342,7 +339,6 @@ function CommissionCard({
     );
 }
 
-/** Folds everything past the third category into "Otros" so the donut stays legible. */
 function donutSlices(categories: DashboardCategory[]): DashboardCategory[] {
     if (categories.length <= 4) {
         return categories;
