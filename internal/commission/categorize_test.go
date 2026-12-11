@@ -88,3 +88,34 @@ func TestCategorizerValidation(t *testing.T) {
 		t.Errorf("nil categorizer = %q, %v; want Unclassified, false", got, matched)
 	}
 }
+
+func TestCategorizerResolvePrecedence(t *testing.T) {
+	c, err := NewCategorizer([]CategoryRule{
+		{MatchType: MatchExact, Pattern: "Acme Corp", Category: "Wholesale"},
+		{MatchType: MatchContains, Pattern: "soft", Category: "Software", Priority: 1},
+	})
+	if err != nil {
+		t.Fatalf("NewCategorizer: %v", err)
+	}
+	tests := []struct {
+		name        string
+		categorizer *Categorizer
+		client      string
+		raw         string
+		want        string
+	}{
+		{"client rule wins over raw rule", c, "Acme Corp", "software", "Wholesale"},
+		{"raw category rule when client matches nothing", c, "Nobody", "Software licences", "Software"},
+		{"raw category kept as written when no rule matches", c, "Nobody", "  Hardware ", "Hardware"},
+		{"empty raw category is unclassified", c, "Nobody", "  ", UnclassifiedCategory},
+		{"nil categorizer keeps raw category", nil, "Acme Corp", "Hardware", "Hardware"},
+		{"nil categorizer without raw is unclassified", nil, "Acme Corp", "", UnclassifiedCategory},
+	}
+	for _, tt := range tests {
+		t.Run(tt.name, func(t *testing.T) {
+			if got := tt.categorizer.Resolve(tt.client, tt.raw); got != tt.want {
+				t.Errorf("Resolve(%q, %q) = %q, want %q", tt.client, tt.raw, got, tt.want)
+			}
+		})
+	}
+}

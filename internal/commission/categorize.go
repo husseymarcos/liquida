@@ -119,6 +119,25 @@ func (c *Categorizer) Categorize(subject string) (category string, matched bool)
 	return UnclassifiedCategory, false
 }
 
+// Resolve picks a transaction's category. Rules are tried against the
+// client name first, then against the raw category from the import;
+// with no rule match the raw category itself is used, and only an
+// empty raw category leaves the transaction Unclassified. A nil
+// Categorizer applies no rules.
+func (c *Categorizer) Resolve(clientName, rawCategory string) string {
+	if category, matched := c.Categorize(clientName); matched {
+		return category
+	}
+	raw := strings.TrimSpace(rawCategory)
+	if raw == "" {
+		return UnclassifiedCategory
+	}
+	if category, matched := c.Categorize(raw); matched {
+		return category
+	}
+	return raw
+}
+
 // Categorize is a convenience wrapper that compiles rules and resolves
 // one subject in a single call.
 func Categorize(subject string, rules []CategoryRule) (string, bool, error) {

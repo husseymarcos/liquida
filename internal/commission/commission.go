@@ -25,9 +25,11 @@ type Transaction struct {
 	Ref string
 	// RepID may be empty; when both the transaction and the plan name
 	// a rep they must agree (a Statement covers one rep).
-	RepID         string
-	ClientName    string
-	Category      string // pre-resolved category; empty = resolve from ClientName
+	RepID      string
+	ClientName string
+	// Category is resolved by the caller with Categorizer.Resolve;
+	// empty means Unclassified.
+	Category      string
 	PaymentMethod string
 	GrossCents    int64
 	OccurredOn    time.Time
@@ -121,15 +123,12 @@ type CalculateInput struct {
 	RepID        string
 	Transactions []Transaction
 	Adjustments  []Adjustment
-	// Categorizer resolves categories for transactions without a
-	// pre-resolved Category. Nil leaves every such line unclassified.
-	Categorizer *Categorizer
 }
 
 // Calculate computes a statement for one rep and period.
 //
-// Per line: the category is resolved (exact, then ordered
-// contains/regex, then Unclassified), the rate is resolved by the
+// Per line: the category is the transaction's own (empty is
+// Unclassified; see Categorizer.Resolve), the rate is resolved by the
 // precedence documented on Plan.resolveRate, matching promos add their
 // bonus bps, the IVA mode derives the base (excluded strips IVA), and
 // the commission is round(base * (rate + promo) * split / 10_000^2).
@@ -177,7 +176,10 @@ func Calculate(input CalculateInput) (Statement, error) {
 		if err := checkRep(repID, tx.RepID, "transaction"); err != nil {
 			return Statement{}, err
 		}
-		category := resolveCategory(tx, input.Categorizer)
+		category := strings.TrimSpace(tx.Category)
+		if category == "" {
+			category = UnclassifiedCategory
+		}
 		unclassified := strings.EqualFold(strings.TrimSpace(category), UnclassifiedCategory)
 
 		rateBps, splitOverride := plan.resolveRate(category, tx.PaymentMethod)
@@ -256,12 +258,4 @@ func checkRep(expectedRepID, otherRepID, what string) error {
 		return fmt.Errorf("%w: %s rep %q does not match expected rep %q", ErrRepMismatch, what, otherRepID, expectedRepID)
 	}
 	return nil
-}
-
-func resolveCategory(tx Transaction, c *Categorizer) string {
-	if strings.TrimSpace(tx.Category) != "" {
-		return strings.TrimSpace(tx.Category)
-	}
-	category, _ := c.Categorize(tx.ClientName)
-	return category
 }

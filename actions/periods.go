@@ -129,26 +129,6 @@ type Guardrails struct {
 	Unclassified          []UnclassifiedSubject `json:"unclassified"`
 }
 
-// ResolveCategory resolves a transaction to a category: workspace rules
-// against the client name first, then against the raw CSV category, then
-// the raw category itself, else Unclassified.
-func ResolveCategory(txn models.Transaction, categorizer *commission.Categorizer) string {
-	if categorizer != nil {
-		if category, matched := categorizer.Categorize(txn.ClientName); matched {
-			return category
-		}
-		if txn.RawCategory != nil && strings.TrimSpace(*txn.RawCategory) != "" {
-			if category, matched := categorizer.Categorize(*txn.RawCategory); matched {
-				return category
-			}
-		}
-	}
-	if txn.RawCategory != nil && strings.TrimSpace(*txn.RawCategory) != "" {
-		return strings.TrimSpace(*txn.RawCategory)
-	}
-	return commission.UnclassifiedCategory
-}
-
 func loadCategorizer(ctx context.Context, workspaceID int64) (*commission.Categorizer, error) {
 	rules, err := model.Query[models.CategoryRule]().
 		WhereEq("workspace_id", workspaceID).
@@ -221,7 +201,11 @@ func analyzeTransactions(txns []models.Transaction, categorizer *commission.Cate
 	var primaryDate, secondaryDate *date.Date
 
 	for _, txn := range txns {
-		category := ResolveCategory(txn, categorizer)
+		raw := ""
+		if txn.RawCategory != nil {
+			raw = *txn.RawCategory
+		}
+		category := categorizer.Resolve(txn.ClientName, raw)
 		a.categories[txn.ID] = category
 
 		if txn.RepID == nil {
