@@ -1,43 +1,16 @@
 // Package statementpdf renders Liquida statement decks as PDF bytes
 // with zero external dependencies. It is a pure layout engine over
 // preformatted display strings: callers format money and percents from
-// integer cents/basis points, and this package only places text on
-// A4 pages. The output stream is uncompressed so rendered totals stay
-// greppable in tests and downstream tooling.
+// integer cents/basis points, and this package only places them on A4
+// pages in the app's design system (Geist, neutral cards, one cyan
+// accent). Page content streams are uncompressed so rendered totals
+// stay greppable in tests and downstream tooling.
 package statementpdf
 
 import (
 	"fmt"
 	"strconv"
 	"strings"
-)
-
-const (
-	pageW    = 595.27
-	pageH    = 841.89
-	margin   = 42.0
-	topY     = 52.0
-	bottomY  = pageH - 58.0
-	usableW  = pageW - 2*margin
-	footerY  = pageH - 44.0
-	fontName = "Helvetica"
-	fontBold = "Helvetica-Bold"
-)
-
-type rgb struct{ r, g, b float64 }
-
-var (
-	colorBrand     = rgb{0x5B / 255.0, 0xDC / 255.0, 0xF0 / 255.0}
-	colorBrandMid  = rgb{0x14 / 255.0, 0xA3 / 255.0, 0xD4 / 255.0}
-	colorBrandDeep = rgb{0x0B / 255.0, 0x7D / 255.0, 0xB8 / 255.0}
-	colorInk       = rgb{0x0B / 255.0, 0x3B / 255.0, 0x4D / 255.0}
-	colorInkCyan   = rgb{0x07 / 255.0, 0x38 / 255.0, 0x4D / 255.0}
-	colorTint      = rgb{0xE4 / 255.0, 0xF6 / 255.0, 0xFD / 255.0}
-	colorRowAlt    = rgb{0xF2 / 255.0, 0xF9 / 255.0, 0xFC / 255.0}
-	colorGray      = rgb{0x5B / 255.0, 0x6B / 255.0, 0x73 / 255.0}
-	colorLine      = rgb{0xD9 / 255.0, 0xE6 / 255.0, 0xEC / 255.0}
-	colorOK        = rgb{0x2E / 255.0, 0x7D / 255.0, 0x6B / 255.0}
-	colorWhite     = rgb{1, 1, 1}
 )
 
 // GroupRow is one category/method subtotal in the breakdown table.
@@ -49,7 +22,16 @@ type GroupRow struct {
 	Commission string
 }
 
-// DetailRow is one statement line in the detail table.
+// CategoryShare is one category's slice of the commission, for the
+// "where it comes from" bar. Weight only sets the slice's length.
+type CategoryShare struct {
+	Name   string
+	Amount string
+	Weight int64
+}
+
+// DetailRow is one statement line in the detail table. Promo is the
+// promotional rate on top of Rate ("+1 %"), empty when there is none.
 type DetailRow struct {
 	Date       string
 	Client     string
@@ -57,14 +39,6 @@ type DetailRow struct {
 	Method     string
 	Base       string
 	Rate       string
-	Commission string
-}
-
-// PromoRow is one line that carried a promotional bonus rate.
-type PromoRow struct {
-	Date       string
-	Client     string
-	Category   string
 	Promo      string
 	Commission string
 }
@@ -84,6 +58,7 @@ type StatementDoc struct {
 	RepName       string
 	RepCode       string
 	StatusLabel   string
+	Draft         bool
 	IvaLabel      string
 	IvaNote       string
 
@@ -94,7 +69,7 @@ type StatementDoc struct {
 	NetPayout   string
 
 	Groups         []GroupRow
-	PromoLines     []PromoRow
+	CategoryShares []CategoryShare
 	AdjustmentRows []AdjustmentRow
 	DetailLines    []DetailRow
 
@@ -138,456 +113,244 @@ type CompanyDoc struct {
 	Sections      []CompanySectionDoc
 }
 
-type builder struct {
-	pages []strings.Builder
-	y     float64
-}
-
-func newBuilder() *builder {
-	b := &builder{}
-	b.newPage()
-	return b
-}
-
-func (b *builder) newPage() {
-	b.pages = append(b.pages, strings.Builder{})
-	b.y = topY
-}
-
-func (b *builder) ensure(height float64) {
-	if b.y+height > bottomY {
-		b.newPage()
-	}
-}
-
-func (b *builder) content() *strings.Builder {
-	return &b.pages[len(b.pages)-1]
-}
-
-func fnum(v float64) string {
-	return strconv.FormatFloat(v, 'f', 2, 64)
-}
-
-func colorOps(c rgb) string {
-	return fmt.Sprintf("%s %s %s rg", fnum(c.r), fnum(c.g), fnum(c.b))
-}
-
-func textOps(x, yTop, size float64, bold bool, c rgb, s string) string {
-	font := "F1"
-	if bold {
-		font = "F2"
-	}
-	return fmt.Sprintf("BT /%s %s Tf %s 1 0 0 1 %s %s Tm (%s) Tj ET\n",
-		font, fnum(size), colorOps(c), fnum(x), fnum(pageH-yTop), escapePDF(s))
-}
-
-func (b *builder) text(x, yTop, size float64, bold bool, c rgb, s string) {
-	b.content().WriteString(textOps(x, yTop, size, bold, c, s))
-}
-
-func textWidth(s string, size float64, bold bool) float64 {
-	factor := 0.52
-	if bold {
-		factor = 0.56
-	}
-	return float64(len([]rune(s))) * size * factor
-}
-
-func (b *builder) textRight(xRight, yTop, size float64, bold bool, c rgb, s string) {
-	b.text(xRight-textWidth(s, size, bold), yTop, size, bold, c, s)
-}
-
-func (b *builder) rect(x, yTop, w, h float64, c rgb) {
-	fmt.Fprintf(b.content(), "%s %s %s %s re f\n", colorOps(c), fnum(x), fnum(pageH-yTop-h), fnum(w)+" "+fnum(h))
-}
-
-func (b *builder) hline(yTop, width float64, c rgb) {
-	fmt.Fprintf(b.content(), "%s %s %s RG %s w %s %s m %s %s l S\n",
-		fnum(c.r), fnum(c.g), fnum(c.b), fnum(width),
-		fnum(margin), fnum(pageH-yTop), fnum(pageW-margin), fnum(pageH-yTop))
-}
-
-func truncate(s string, maxChars int) string {
-	runes := []rune(s)
-	if len(runes) <= maxChars {
-		return s
-	}
-	if maxChars < 4 {
-		return string(runes[:maxChars])
-	}
-	return string(runes[:maxChars-3]) + "..."
-}
-
-func maxCharsFor(width, size float64, bold bool) int {
-	factor := 0.52
-	if bold {
-		factor = 0.56
-	}
-	n := int(width / (size * factor))
-	if n < 1 {
-		n = 1
-	}
-	return n
-}
-
-func wrapText(s string, width, size float64) []string {
-	maxChars := maxCharsFor(width, size, false)
-	words := strings.Fields(s)
-	if len(words) == 0 {
-		return nil
-	}
-	var lines []string
-	current := ""
-	for _, word := range words {
-		if current == "" {
-			current = word
-			continue
-		}
-		if len([]rune(current))+1+len([]rune(word)) > maxChars {
-			lines = append(lines, current)
-			current = word
-		} else {
-			current += " " + word
-		}
-	}
-	if current != "" {
-		lines = append(lines, current)
-	}
-	return lines
-}
-
-func (b *builder) paragraph(s string, size float64, c rgb, width float64) {
-	for _, line := range wrapText(s, width, size) {
-		b.ensure(16)
-		b.text(margin, b.y, size, false, c, line)
-		b.y += 15
-	}
-}
-
-func (b *builder) heading(s string) {
-	b.ensure(34)
-	b.text(margin, b.y+4, 15, true, colorInk, s)
-	b.y += 16
-	b.hline(b.y, 1.6, colorBrandDeep)
-	b.y += 14
-}
-
-func (b *builder) note(s string) {
-	b.ensure(16)
-	b.text(margin, b.y, 9.5, false, colorGray, truncate(s, maxCharsFor(usableW, 9.5, false)))
-	b.y += 15
-}
-
-// escapePDF encodes text into a PDF literal string using WinAnsi
-// encoding (the built-in Helvetica encoding), which covers the full
-// Spanish Latin-1 character set.
-func escapePDF(s string) string {
-	var out strings.Builder
-	for _, r := range s {
-		switch {
-		case r == '(' || r == ')' || r == '\\':
-			out.WriteByte('\\')
-			out.WriteRune(r)
-		case r == '—':
-			out.WriteString(`\227`)
-		case r == '–':
-			out.WriteString(`\226`)
-		case r == '…':
-			out.WriteString(`\205`)
-		case r >= 32 && r < 127:
-			out.WriteRune(r)
-		case r <= 255:
-			fmt.Fprintf(&out, `\%03o`, r)
-		default:
-			out.WriteByte('?')
-		}
-	}
-	return out.String()
-}
-
-// RenderStatement builds the per-rep executive deck: cover, portfolio
-// summary, commission breakdown, period-over-period evolution,
-// promos/extras/adjustments, line detail and a verification footer
-// block.
+// RenderStatement builds the per-rep deck: the payout up front on a dark
+// card, the period's key figures, where the commission comes from, the
+// breakdown and the comparison with last period; then every sale and the
+// to-the-cent verification on the following pages.
 func RenderStatement(doc StatementDoc) []byte {
 	b := newBuilder()
 	renderCover(b, doc)
-	renderSummary(b, doc)
-	renderGroups(b, doc)
+	renderShares(b, doc)
+	renderBreakdown(b, doc)
 	renderEvolution(b, doc)
-	renderPromos(b, doc)
+
+	b.pageHeader = func(b *builder) {
+		b.wordmark()
+		b.textRight(pageW-margin, topY+14.5, style{regular, 9, colorMuted, 0}, doc.RepName+" · "+doc.PeriodLabel)
+		b.y = topY + 44
+	}
+	b.newPage()
 	renderDetail(b, doc)
 	renderVerification(b, doc)
-	return b.assemble(doc.WorkspaceName, doc.PeriodLabel)
+
+	left := doc.WorkspaceName + " · Liquidación de " + doc.PeriodLabel + " · " + repLabel(doc.RepName, doc.RepCode)
+	return b.assemble(footer(left))
+}
+
+func repLabel(name, code string) string {
+	if code == "" {
+		return name
+	}
+	return name + " (" + code + ")"
+}
+
+func footer(left string) func(page, total int) string {
+	st := style{regular, 7.5, colorSubtle, 0}
+	return func(page, total int) string {
+		right := fmt.Sprintf("Página %d de %d", page, total)
+		return textOps(margin, pageH-30, st, st.fit(left, usableW-80)) +
+			textOps(pageW-margin-st.width(right), pageH-30, st, right)
+	}
 }
 
 func renderCover(b *builder, doc StatementDoc) {
-	b.rect(0, 0, pageW, 132, colorBrand)
-	b.rect(0, 132, pageW, 34, colorBrandMid)
-	b.text(margin, 40, 26, true, colorInkCyan, "liquida.")
-	b.text(margin, 62, 13, true, colorInkCyan, truncate(doc.WorkspaceName, 60))
-	b.text(margin, 96, 24, true, colorInk, truncate("Liquidación de "+doc.PeriodLabel, 42))
-	b.text(margin, 120, 13, false, colorInkCyan, truncate("Hola, "+doc.RepName+" ("+doc.RepCode+")", 60))
-
-	chip := strings.ToUpper(doc.StatusLabel)
-	chipW := textWidth(chip, 10, true) + 36
-	b.rect(pageW-margin-chipW, 30, chipW, 24, colorWhite)
-	b.text(pageW-margin-chipW+12, 46, 10, true, colorBrandDeep, chip)
-
-	b.y = 196
-	b.text(margin, b.y, 10, true, colorGray, strings.ToUpper("A pagar en "+doc.PeriodLabel))
-	b.y += 16
-	b.text(margin, b.y+30, 32, true, colorInk, doc.NetPayout)
-	b.y += 52
-
-	meta := []struct{ label, value string }{
-		{"Período", doc.PeriodLabel + " (" + doc.YearMonth + ")"},
-		{"Vendedor", doc.RepName + " · " + doc.RepCode},
-		{"Tratamiento de IVA", doc.IvaLabel},
+	b.wordmark()
+	workspace := style{regular, 9, colorMuted, 0}
+	b.text(margin, topY+33, workspace, workspace.fit(doc.WorkspaceName, usableW-160))
+	status := toneNeutral
+	if doc.Draft {
+		status = toneWarn
 	}
-	if strings.TrimSpace(doc.Currency) != "" {
-		meta = append(meta, struct{ label, value string }{"Moneda", doc.Currency})
-	}
-	for _, row := range meta {
-		b.ensure(18)
-		b.text(margin, b.y, 10, false, colorGray, row.label)
-		b.textRight(pageW-margin, b.y, 10, true, colorInk, truncate(row.value, 55))
-		b.y += 17
-	}
-	b.y += 4
-	b.paragraph(doc.IvaNote, 10, colorGray, usableW)
-	b.y += 10
-}
+	b.badge(pageW-margin, topY+2, status, doc.StatusLabel)
 
-func renderSummary(b *builder, doc StatementDoc) {
-	b.heading("Resumen del período")
-	rows := []struct {
-		label string
-		value string
-		bold  bool
-	}{
-		{"Volumen bruto", doc.GrossVolume, false},
-		{"Base de cálculo", doc.BaseVolume, false},
-		{"Comisión", doc.Commission, false},
-		{"Ajustes manuales", doc.Adjustments, false},
-		{"A pagar", doc.NetPayout, true},
+	const heroH, pad = 120.0, 22.5
+	y := topY + 48
+	b.gradientRound(margin, y, usableW, heroH, 18, colorDarkTop, colorDarkBase)
+	soft := colorWhite.mix(colorDarkBase, 0.4)
+	greeting := "¡Hola!"
+	if first := strings.Fields(doc.RepName); len(first) > 0 {
+		greeting = "¡Hola, " + first[0] + "!"
 	}
-	for i, row := range rows {
-		b.ensure(22)
-		if row.bold {
-			b.hline(b.y-11, 1.2, colorBrandDeep)
-		} else if i%2 == 1 {
-			b.rect(margin, b.y-13, usableW, 19, colorRowAlt)
+	b.text(margin+pad, y+31, style{regular, 10.5, soft, 0}, greeting)
+	b.text(margin+pad, y+47, style{regular, 10.5, colorWhite, 0}, "Tu liquidación de "+doc.PeriodLabel)
+	b.money(margin+pad, y+96, style{medium, 39, colorWhite, -0.05}, colorWhite.mix(colorDarkBase, 0.6), doc.NetPayout, false)
+
+	side := style{regular, 9, soft, 0}
+	lines := []string{repLabel(doc.RepName, doc.RepCode), doc.IvaLabel}
+	if doc.Currency != "" {
+		lines[1] += " · " + doc.Currency
+	}
+	if doc.HasPrevious {
+		lines = append(lines, doc.DeltaNet+" vs "+doc.PreviousLabel)
+	}
+	for i, line := range lines {
+		b.textRight(margin+usableW-pad, y+96-float64(len(lines)-1-i)*13, side, side.fit(line, 190))
+	}
+	b.y = y + heroH + 10
+
+	type stat struct{ label, value string }
+	stats := []stat{{"Volumen vendido", doc.GrossVolume}}
+	if doc.BaseVolume != "" && doc.BaseVolume != doc.GrossVolume {
+		stats = append(stats, stat{"Base de cálculo", doc.BaseVolume})
+	}
+	stats = append(stats, stat{"Comisión", doc.Commission}, stat{"Ajustes", doc.Adjustments})
+	const statH = 55.0
+	cellW := usableW / float64(len(stats))
+	b.strokeRound(margin, b.y, usableW, statH, 15, colorLine, 0.75)
+	for i, s := range stats {
+		x := margin + float64(i)*cellW
+		if i > 0 {
+			b.line(x, b.y, x, b.y+statH, colorLine, 0.75)
 		}
-		b.text(margin, b.y, 10.5, row.bold, colorInk, row.label)
-		b.textRight(pageW-margin, b.y, 10.5, row.bold, colorInk, row.value)
-		b.y += 20
+		b.text(x+13.5, b.y+20, style{regular, 8.25, colorMuted, 0}, s.label)
+		b.money(x+13.5, b.y+41, style{medium, 15, colorFg, -0.03}, colorSubtle, s.value, false)
 	}
-	b.y += 6
+	b.y += statH + 10
+	b.paragraph(doc.IvaNote, style{regular, 8.25, colorSubtle, 0}, usableW)
+	b.y += 14
 }
 
-func tableHeader(b *builder, cols []tableCol) {
-	b.ensure(22)
-	b.rect(margin, b.y-13, usableW, 20, colorTint)
-	x := margin
-	for _, col := range cols {
-		label := truncate(col.label, maxCharsFor(col.width, 9, true))
-		if col.right {
-			b.textRight(x+col.width, b.y, 9, true, colorBrandDeep, label)
-		} else {
-			b.text(x, b.y, 9, true, colorBrandDeep, label)
-		}
-		x += col.width + colGap
+var shareColors = []rgb{colorFg, colorAccent, colorSubtle, colorLine}
+
+func renderShares(b *builder, doc StatementDoc) {
+	var total int64
+	proportional := true
+	for _, s := range doc.CategoryShares {
+		total += s.Weight
+		proportional = proportional && s.Weight >= 0
 	}
-	b.y += 21
-}
-
-type tableCol struct {
-	label string
-	width float64
-	right bool
-}
-
-const colGap = 8.0
-
-func renderGroups(b *builder, doc StatementDoc) {
-	b.heading("Desglose de comisiones")
-	if len(doc.Groups) == 0 {
-		b.note("Todavía no hay movimientos en este período.")
+	if len(doc.CategoryShares) == 0 {
 		return
 	}
-	cols := []tableCol{
-		{"Categoría", 150, false},
-		{"Método", 110, false},
-		{"Líneas", 44, true},
-		{"Base", 85, true},
-		{"Comisión", 90, true},
-	}
-	tableHeader(b, cols)
-	for i, group := range doc.Groups {
-		b.ensure(20)
-		if i%2 == 1 {
-			b.rect(margin, b.y-13, usableW, 19, colorRowAlt)
-		}
-		x := margin
-		b.text(x, b.y, 10, false, colorInk, truncate(group.Category, maxCharsFor(cols[0].width, 10, false)))
-		x += cols[0].width + colGap
-		b.text(x, b.y, 10, false, colorGray, truncate(group.Method, maxCharsFor(cols[1].width, 10, false)))
-		x += cols[1].width + colGap
-		b.textRight(x+cols[2].width, b.y, 10, false, colorInk, strconv.Itoa(group.Lines))
-		x += cols[2].width + colGap
-		b.textRight(x+cols[3].width, b.y, 10, false, colorInk, group.Base)
-		x += cols[3].width + colGap
-		b.textRight(x+cols[4].width, b.y, 10, true, colorInk, group.Commission)
-		b.y += 19
-	}
-	b.y += 6
-}
+	b.ensure(80)
+	b.title("De dónde sale tu comisión", fmt.Sprintf("Por rubro, sobre %d ventas del período.", len(doc.DetailLines)))
 
-func renderEvolution(b *builder, doc StatementDoc) {
-	b.heading("Evolución vs. período anterior")
-	if !doc.HasPrevious {
-		b.note("Todavía no hay un período anterior calculado para este vendedor.")
-		return
-	}
-	currentLabel := "Este período"
-	cols := []tableCol{
-		{"Concepto", 170, false},
-		{doc.PreviousLabel, 120, true},
-		{currentLabel, 120, true},
-		{"Variación", 69, true},
-	}
-	tableHeader(b, cols)
-	rows := []struct{ label, prev, curr, delta string }{
-		{"Volumen bruto", doc.PreviousGross, doc.GrossVolume, doc.DeltaGross},
-		{"Comisión", doc.PreviousCommission, doc.Commission, doc.DeltaCommission},
-		{"A pagar", doc.PreviousNet, doc.NetPayout, doc.DeltaNet},
-	}
-	for i, row := range rows {
-		b.ensure(20)
-		if i%2 == 1 {
-			b.rect(margin, b.y-13, usableW, 19, colorRowAlt)
-		}
+	// A return can leave a rubro negative; then only the signed legend is honest.
+	if proportional && total > 0 {
+		const gap = 3.0
+		free := usableW - gap*float64(len(doc.CategoryShares)-1)
 		x := margin
-		b.text(x, b.y, 10, false, colorInk, row.label)
-		x += cols[0].width + colGap
-		b.textRight(x+cols[1].width, b.y, 10, false, colorGray, row.prev)
-		x += cols[1].width + colGap
-		b.textRight(x+cols[2].width, b.y, 10, true, colorInk, row.curr)
-		x += cols[2].width + colGap
-		b.textRight(x+cols[3].width, b.y, 10, false, colorInk, row.delta)
-		b.y += 19
-	}
-	b.y += 6
-}
-
-func renderPromos(b *builder, doc StatementDoc) {
-	b.heading("Promos, extras y ajustes")
-	if len(doc.PromoLines) == 0 {
-		b.note("Ninguna línea de este período tuvo una promo aplicada.")
-	} else {
-		cols := []tableCol{
-			{"Fecha", 58, false},
-			{"Cliente", 150, false},
-			{"Categoría", 120, false},
-			{"Promo", 60, true},
-			{"Comisión", 91, true},
-		}
-		tableHeader(b, cols)
-		for i, promo := range doc.PromoLines {
-			b.ensure(20)
-			if i%2 == 1 {
-				b.rect(margin, b.y-13, usableW, 19, colorRowAlt)
+		for i, s := range doc.CategoryShares {
+			w := free * float64(s.Weight) / float64(total)
+			if w > 0 {
+				b.fillRound(x, b.y, w, 9, min(4.5, w/2), shareColors[i%len(shareColors)])
 			}
-			x := margin
-			b.text(x, b.y, 10, false, colorInk, truncate(promo.Date, maxCharsFor(cols[0].width, 10, false)))
-			x += cols[0].width + colGap
-			b.text(x, b.y, 10, false, colorInk, truncate(promo.Client, maxCharsFor(cols[1].width, 10, false)))
-			x += cols[1].width + colGap
-			b.text(x, b.y, 10, false, colorGray, truncate(promo.Category, maxCharsFor(cols[2].width, 10, false)))
-			x += cols[2].width + colGap
-			b.textRight(x+cols[3].width, b.y, 10, true, colorBrandDeep, promo.Promo)
-			x += cols[3].width + colGap
-			b.textRight(x+cols[4].width, b.y, 10, false, colorInk, promo.Commission)
-			b.y += 19
+			x += w + gap
 		}
+		b.y += 24
+	} else {
 		b.y += 8
 	}
 
-	if len(doc.AdjustmentRows) == 0 {
-		b.note("Sin ajustes manuales en este período.")
-		return
+	name := style{regular, 8.6, colorMuted, 0}
+	amount := style{medium, 8.6, colorFg, 0}
+	x := margin
+	for i, s := range doc.CategoryShares {
+		label := name.fit(s.Name, usableW-14-moneyWidth(amount, s.Amount))
+		w := 10 + name.width(label) + 4 + moneyWidth(amount, s.Amount)
+		if x > margin && x+w > margin+usableW {
+			x = margin
+			b.y += 15
+		}
+		if b.y+8 > bottomY {
+			b.newPage()
+		}
+		b.fillRound(x, b.y-6, 6, 6, 3, shareColors[i%len(shareColors)])
+		b.text(x+10, b.y, name, label)
+		b.money(x+10+name.width(label)+4, b.y, amount, colorSubtle, s.Amount, false)
+		x += w + 14
+	}
+	b.y += 22
+}
+
+func renderBreakdown(b *builder, doc StatementDoc) {
+	b.title("Desglose", "")
+	cols := []col{{"Rubro", 0.28, false}, {"Método", 0.24, false}, {"Ventas", 0.12, true}, {"Base", 0.18, true}, {"Comisión", 0.18, true}}
+	var rows []tableRow
+	for _, g := range doc.Groups {
+		rows = append(rows, tableRow{cells: []cell{
+			{g.Category, cellText}, {g.Method, cellMuted}, {strconv.Itoa(g.Lines), cellText},
+			{g.Base, cellMoney}, {g.Commission, cellMoneyStrong},
+		}})
+	}
+	if len(rows) == 0 {
+		rows = append(rows, tableRow{cells: []cell{{"Todavía no hay movimientos en este período.", cellMuted}}})
 	}
 	for _, adj := range doc.AdjustmentRows {
-		b.ensure(20)
-		b.text(margin, b.y, 10, false, colorInk, truncate(adj.Reason, maxCharsFor(usableW-120, 10, false)))
-		b.textRight(pageW-margin, b.y, 10, false, colorInk, adj.Amount)
-		b.y += 19
+		rows = append(rows, tableRow{footer: true, cells: []cell{{adj.Reason, cellText}, {}, {}, {}, {adj.Amount, cellMoney}}})
 	}
-	b.y += 6
+	rows = append(rows, tableRow{footer: true, cells: []cell{{"A pagar", cellText}, {}, {}, {}, {doc.NetPayout, cellMoney}}})
+	b.table(cols, rows)
+}
+
+func renderEvolution(b *builder, doc StatementDoc) {
+	if !doc.HasPrevious {
+		return
+	}
+	b.title("Contra "+doc.PreviousLabel, "")
+	cols := []col{{"", 0.34, false}, {doc.PreviousLabel, 0.24, true}, {"Este período", 0.24, true}, {"Variación", 0.18, true}}
+	row := func(label, prev, curr, delta string) tableRow {
+		return tableRow{cells: []cell{{label, cellText}, {prev, cellMoneyMuted}, {curr, cellMoney}, {delta, cellMuted}}}
+	}
+	b.table(cols, []tableRow{
+		row("Volumen vendido", doc.PreviousGross, doc.GrossVolume, doc.DeltaGross),
+		row("Comisión", doc.PreviousCommission, doc.Commission, doc.DeltaCommission),
+		row("A pagar", doc.PreviousNet, doc.NetPayout, doc.DeltaNet),
+	})
 }
 
 func renderDetail(b *builder, doc StatementDoc) {
-	b.heading("Detalle del período")
-	b.paragraph("El detalle línea por línea, auditable al centavo, está en el CSV de auditoría de esta liquidación.", 10, colorGray, usableW)
-	b.y += 4
-	if len(doc.DetailLines) == 0 {
-		b.note("Sin líneas en este período.")
-		return
-	}
-	cols := []tableCol{
-		{"Fecha", 54, false},
-		{"Cliente", 128, false},
-		{"Categoría · Método", 132, false},
-		{"Base", 62, true},
-		{"Tasa", 40, true},
-		{"Comisión", 55, true},
-	}
-	tableHeader(b, cols)
-	for i, line := range doc.DetailLines {
-		b.ensure(20)
-		if b.y == topY {
-			tableHeader(b, cols)
+	b.title("Detalle del período", "Cada venta con su base, tasa y comisión. El mismo detalle, al centavo, está en el CSV de auditoría.")
+	var promos []string
+	seen := map[string]bool{}
+	for _, line := range doc.DetailLines {
+		if line.Promo != "" && !seen[line.Promo] {
+			seen[line.Promo] = true
+			promos = append(promos, line.Promo)
 		}
-		if i%2 == 1 {
-			b.rect(margin, b.y-13, usableW, 19, colorRowAlt)
-		}
-		x := margin
-		b.text(x, b.y, 9.5, false, colorInk, truncate(line.Date, maxCharsFor(cols[0].width, 9.5, false)))
-		x += cols[0].width + colGap
-		b.text(x, b.y, 9.5, false, colorInk, truncate(line.Client, maxCharsFor(cols[1].width, 9.5, false)))
-		x += cols[1].width + colGap
-		categoryMethod := line.Category
+	}
+	if len(promos) > 0 {
+		b.text(margin, b.y+2, style{regular, 8.6, colorMuted, 0}, "* La tasa incluye una promo de "+strings.Join(promos, ", ")+".")
+		b.y += 14
+	}
+
+	cols := []col{{"Fecha", 0.10, false}, {"Cliente", 0.24, false}, {"Rubro · método", 0.27, false}, {"Base", 0.17, true}, {"Tasa", 0.08, true}, {"Comisión", 0.14, true}}
+	var rows []tableRow
+	for _, line := range doc.DetailLines {
+		kind := line.Category
 		if line.Method != "" {
-			categoryMethod += " · " + line.Method
+			kind += " · " + line.Method
 		}
-		b.text(x, b.y, 9.5, false, colorGray, truncate(categoryMethod, maxCharsFor(cols[2].width, 9.5, false)))
-		x += cols[2].width + colGap
-		b.textRight(x+cols[3].width, b.y, 9.5, false, colorInk, line.Base)
-		x += cols[3].width + colGap
-		b.textRight(x+cols[4].width, b.y, 9.5, false, colorInk, line.Rate)
-		x += cols[4].width + colGap
-		b.textRight(x+cols[5].width, b.y, 9.5, true, colorInk, line.Commission)
-		b.y += 19
+		rate := line.Rate
+		if line.Promo != "" {
+			rate += "*"
+		}
+		rows = append(rows, tableRow{cells: []cell{
+			{line.Date, cellMuted}, {line.Client, cellText}, {kind, cellMuted},
+			{line.Base, cellMoney}, {rate, cellMuted}, {line.Commission, cellMoneyStrong},
+		}})
 	}
-	b.y += 6
+	if len(rows) == 0 {
+		rows = append(rows, tableRow{cells: []cell{{"Sin líneas en este período.", cellMuted}}})
+	} else {
+		count := fmt.Sprintf("%d ventas", len(rows))
+		if len(rows) == 1 {
+			count = "1 venta"
+		}
+		rows = append(rows, tableRow{footer: true, cells: []cell{{count, cellText}, {}, {}, {doc.BaseVolume, cellMoney}, {}, {doc.Commission, cellMoney}}})
+	}
+	b.table(cols, rows)
 }
 
 func renderVerification(b *builder, doc StatementDoc) {
-	b.ensure(86)
-	boxTop := b.y - 6
-	b.rect(margin, boxTop, usableW, 74, colorTint)
-	b.text(margin+14, b.y+14, 12, true, colorOK, "Verificación al centavo")
-	lines := wrapText(
-		"Comisión "+doc.Commission+" + Ajustes "+doc.Adjustments+" = A pagar "+doc.NetPayout+
-			". La suma de las líneas y de los subtotales por categoría coincide al centavo con la comisión de esta liquidación.",
-		usableW-28, 10)
-	y := b.y + 32
-	for _, line := range lines {
-		b.text(margin+14, y, 10, false, colorInk, line)
-		y += 15
-	}
-	b.y += 82
+	const h = 34.0
+	b.ensure(h)
+	b.fillRound(margin, b.y, usableW, h, 15, colorBase)
+	st := style{regular, 8.6, colorMuted, 0}
+	msg := "Verificación al centavo: comisión " + doc.Commission + " + ajustes " + doc.Adjustments + " = a pagar " + doc.NetPayout + "."
+	b.text(margin+13.5, st.baseline(b.y, h), st, st.fit(msg, usableW-110))
+	b.badge(margin+usableW-9, b.y+(h-16.5)/2, toneOK, "Verificado")
+	b.y += h + 10
 }
 
 // RenderCompany builds the cross-rep Total Company deck. Sections are
@@ -595,131 +358,40 @@ func renderVerification(b *builder, doc StatementDoc) {
 // never produces a single mixed-mode grand total.
 func RenderCompany(doc CompanyDoc) []byte {
 	b := newBuilder()
-	b.rect(0, 0, pageW, 132, colorBrand)
-	b.rect(0, 132, pageW, 34, colorBrandMid)
-	b.text(margin, 40, 26, true, colorInkCyan, "liquida.")
-	b.text(margin, 62, 13, true, colorInkCyan, truncate(doc.WorkspaceName, 60))
-	b.text(margin, 96, 24, true, colorInk, "Total de la empresa")
-	b.text(margin, 120, 13, false, colorInkCyan, truncate(doc.PeriodLabel+" ("+doc.YearMonth+")", 60))
-	b.y = 196
-	b.paragraph("Resumen por vendedor según el tratamiento de IVA de su plan. Los subtotales solo suman vendedores del mismo modo: nunca se mezclan montos con IVA incluido y montos netos de IVA.", 10.5, colorGray, usableW)
-	b.y += 10
+	b.wordmark()
+	b.textRight(pageW-margin, topY+14.5, style{regular, 9, colorMuted, 0}, doc.WorkspaceName)
+	b.text(margin, topY+76, style{medium, 24, colorFg, -0.04}, "Total de la empresa")
+	b.text(margin, topY+96, style{regular, 10.5, colorMuted, 0}, doc.PeriodLabel+" ("+doc.YearMonth+")")
+	b.y = topY + 114
+	b.paragraph("Resumen por vendedor según el tratamiento de IVA de su plan. Los subtotales solo suman vendedores del mismo modo: nunca se mezclan montos con IVA incluido y montos netos de IVA.",
+		style{regular, 8.6, colorMuted, 0}, usableW)
+	b.y += 14
+
+	b.pageHeader = func(b *builder) {
+		b.wordmark()
+		b.textRight(pageW-margin, topY+14.5, style{regular, 9, colorMuted, 0}, "Total de la empresa · "+doc.PeriodLabel)
+		b.y = topY + 44
+	}
 
 	if len(doc.Sections) == 0 {
-		b.note("Todavía no hay liquidaciones calculadas en este período.")
-		return b.assemble(doc.WorkspaceName, doc.PeriodLabel)
+		b.text(margin, b.y+8, style{regular, 9, colorMuted, 0}, "Todavía no hay liquidaciones calculadas en este período.")
 	}
-
-	cols := []tableCol{
-		{"Vendedor", 170, false},
-		{"Volumen bruto", 100, true},
-		{"Comisión", 75, true},
-		{"Ajustes", 65, true},
-		{"A pagar", 69, true},
-	}
+	cols := []col{{"Vendedor", 0.34, false}, {"Volumen bruto", 0.2, true}, {"Comisión", 0.16, true}, {"Ajustes", 0.14, true}, {"A pagar", 0.16, true}}
 	for _, section := range doc.Sections {
-		b.heading(section.Label)
-		b.paragraph(section.Note, 9.5, colorGray, usableW)
-		b.y += 4
-		tableHeader(b, cols)
-		for i, row := range section.Rows {
-			b.ensure(20)
-			if i%2 == 1 {
-				b.rect(margin, b.y-13, usableW, 19, colorRowAlt)
-			}
-			name := row.RepName
-			if row.RepCode != "" {
-				name += " (" + row.RepCode + ")"
-			}
-			x := margin
-			b.text(x, b.y, 10, false, colorInk, truncate(name, maxCharsFor(cols[0].width, 10, false)))
-			x += cols[0].width + colGap
-			b.textRight(x+cols[1].width, b.y, 10, false, colorInk, row.Gross)
-			x += cols[1].width + colGap
-			b.textRight(x+cols[2].width, b.y, 10, false, colorInk, row.Commission)
-			x += cols[2].width + colGap
-			b.textRight(x+cols[3].width, b.y, 10, false, colorInk, row.Adjustments)
-			x += cols[3].width + colGap
-			b.textRight(x+cols[4].width, b.y, 10, true, colorInk, row.Net)
-			b.y += 19
+		b.title(section.Label, section.Note)
+		var rows []tableRow
+		for _, r := range section.Rows {
+			rows = append(rows, tableRow{cells: []cell{
+				{repLabel(r.RepName, r.RepCode), cellText}, {r.Gross, cellMoney}, {r.Commission, cellMoney},
+				{r.Adjustments, cellMoneyMuted}, {r.Net, cellMoneyStrong},
+			}})
 		}
-		b.ensure(22)
-		b.rect(margin, b.y-13, usableW, 20, colorTint)
-		x := margin
-		b.text(x, b.y, 10, true, colorInk, "Subtotal "+section.Label)
-		x += cols[0].width + colGap
-		b.textRight(x+cols[1].width, b.y, 10, true, colorInk, section.Gross)
-		x += cols[1].width + colGap
-		b.textRight(x+cols[2].width, b.y, 10, true, colorInk, section.Commission)
-		x += cols[2].width + colGap
-		b.textRight(x+cols[3].width, b.y, 10, true, colorInk, section.Adjustments)
-		x += cols[3].width + colGap
-		b.textRight(x+cols[4].width, b.y, 10, true, colorInk, section.Net)
-		b.y += 30
+		rows = append(rows, tableRow{footer: true, cells: []cell{
+			{"Subtotal " + section.Label, cellText}, {section.Gross, cellMoney}, {section.Commission, cellMoney},
+			{section.Adjustments, cellMoney}, {section.Net, cellMoney},
+		}})
+		b.table(cols, rows)
 	}
 
-	return b.assemble(doc.WorkspaceName, doc.PeriodLabel)
-}
-
-func (b *builder) footerOps(pageIndex, totalPages int, workspaceName, periodLabel string) string {
-	var sb strings.Builder
-	sb.WriteString(fmt.Sprintf("%s %s %s RG 0.7 w %s %s m %s %s l S\n",
-		fnum(colorLine.r), fnum(colorLine.g), fnum(colorLine.b),
-		fnum(margin), fnum(pageH-footerY+10), fnum(pageW-margin), fnum(pageH-footerY+10)))
-	left := truncate("liquida. · "+workspaceName+" · "+periodLabel, 72)
-	sb.WriteString(textOps(margin, footerY, 7.5, false, colorGray, left))
-	right := fmt.Sprintf("Página %d de %d · Cada centavo, comprobado.", pageIndex+1, totalPages)
-	sb.WriteString(textOps(pageW-margin-textWidth(right, 7.5, false), footerY, 7.5, false, colorGray, right))
-	return sb.String()
-}
-
-func (b *builder) assemble(workspaceName, periodLabel string) []byte {
-	totalPages := len(b.pages)
-	objects := []string{}
-	objects = append(objects, "<< /Type /Catalog /Pages 2 0 R >>")
-	kids := make([]string, totalPages)
-	for i := range b.pages {
-		kids[i] = fmt.Sprintf("%d 0 R", 5+2*i)
-	}
-	objects = append(objects, "<< /Type /Pages /Kids ["+strings.Join(kids, " ")+fmt.Sprintf("] /Count %d >>", totalPages))
-	objects = append(objects, "<< /Type /Font /Subtype /Type1 /BaseFont /"+fontName+" /Encoding /WinAnsiEncoding >>")
-	objects = append(objects, "<< /Type /Font /Subtype /Type1 /BaseFont /"+fontBold+" /Encoding /WinAnsiEncoding >>")
-	for i, page := range b.pages {
-		content := page.String() + b.footerOps(i, totalPages, workspaceName, periodLabel)
-		objects = append(objects, fmt.Sprintf(
-			"<< /Type /Page /Parent 2 0 R /MediaBox [0 0 %s %s] /Contents %d 0 R /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> >>",
-			fnum(pageW), fnum(pageH), 6+2*i))
-		objects = append(objects, content)
-	}
-
-	var out strings.Builder
-	out.WriteString("%PDF-1.4\n")
-	offsets := make([]int, len(objects))
-	for i, body := range objects {
-		offsets[i] = out.Len()
-		fmt.Fprintf(&out, "%d 0 obj\n", i+1)
-		if isContentObject(i) {
-			fmt.Fprintf(&out, "<< /Length %d >>\nstream\n%s\nendstream", len(body), body)
-		} else {
-			out.WriteString(body)
-		}
-		out.WriteString("\nendobj\n")
-	}
-	xrefPos := out.Len()
-	out.WriteString(fmt.Sprintf("xref\n0 %d\n", len(objects)+1))
-	out.WriteString("0000000000 65535 f \n")
-	for _, offset := range offsets {
-		fmt.Fprintf(&out, "%010d 00000 n \n", offset)
-	}
-	fmt.Fprintf(&out, "trailer\n<< /Size %d /Root 1 0 R >>\nstartxref\n%d\n%%%%EOF\n", len(objects)+1, xrefPos)
-	return []byte(out.String())
-}
-
-func isContentObject(index int) bool {
-	// Objects 1-4 are catalog/pages/fonts; from 5 on, pairs alternate
-	// page dictionary (odd object numbers) and content stream (even).
-	if index < 4 {
-		return false
-	}
-	return (index+1)%2 == 0
+	return b.assemble(footer(doc.WorkspaceName + " · Total de la empresa · " + doc.PeriodLabel))
 }

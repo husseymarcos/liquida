@@ -21,7 +21,7 @@ export default function Register() {
         <AuthLayout
             title="Crear cuenta"
             heading="Creá tu cuenta"
-            subheading="Cerrá tu primer mes de comisiones en minutos."
+            subheading="Cerrá tu primer mes de comisiones en minutos. Es gratis."
             footer={
                 <>
                     ¿Ya tenés cuenta?{' '}

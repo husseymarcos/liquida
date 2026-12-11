@@ -13,7 +13,7 @@ func TestRenderStatementProducesParseablePDFWithTotals(t *testing.T) {
 		PeriodLabel:   "octubre de 2026",
 		RepName:       "Ana María",
 		RepCode:       "ANA1",
-		StatusLabel:   "Congelada",
+		StatusLabel:   "Período cerrado",
 		IvaLabel:      "IVA excluido",
 		IvaNote:       "Base neta de IVA: cada monto bruto se dividió por (1 + alícuota de IVA) antes de aplicar la tasa.",
 		GrossVolume:   "$ 1.815,00",
@@ -25,14 +25,15 @@ func TestRenderStatementProducesParseablePDFWithTotals(t *testing.T) {
 			{Category: "Bebidas", Method: "Tarjeta", Lines: 1, Base: "$ 1.000,00", Commission: "$ 110,00"},
 			{Category: "Unclassified", Method: "Efectivo", Lines: 1, Base: "$ 500,00", Commission: "$ 25,00"},
 		},
-		PromoLines: []PromoRow{
-			{Date: "2026-10-05", Client: "Distribuidora Sur", Category: "Bebidas", Promo: "+1 %", Commission: "$ 110,00"},
+		CategoryShares: []CategoryShare{
+			{Name: "Bebidas", Amount: "$ 110,00", Weight: 11000},
+			{Name: "Unclassified", Amount: "$ 25,00", Weight: 2500},
 		},
 		AdjustmentRows: []AdjustmentRow{
 			{Reason: "Anticipo de quincena", Amount: "-$ 15,00"},
 		},
 		DetailLines: []DetailRow{
-			{Date: "2026-10-05", Client: "Distribuidora Sur", Category: "Bebidas", Method: "Tarjeta", Base: "$ 1.000,00", Rate: "11 %", Commission: "$ 110,00"},
+			{Date: "2026-10-05", Client: "Distribuidora Sur", Category: "Bebidas", Method: "Tarjeta", Base: "$ 1.000,00", Rate: "10 %", Promo: "+1 %", Commission: "$ 110,00"},
 		},
 		HasPrevious:        true,
 		PreviousLabel:      "septiembre de 2026",
@@ -59,6 +60,8 @@ func TestRenderStatementProducesParseablePDFWithTotals(t *testing.T) {
 		"Bebidas",
 		"Verificaci",
 		"\\341",
+		"+1 %",
+		"/FontFile2",
 	} {
 		if !strings.Contains(text, want) {
 			t.Errorf("PDF text missing %q", want)
@@ -76,7 +79,7 @@ func TestRenderStatementPaginatesLongDetail(t *testing.T) {
 		PeriodLabel:   "octubre de 2026",
 		RepName:       "Ana",
 		RepCode:       "ANA1",
-		StatusLabel:   "Congelada",
+		StatusLabel:   "Período cerrado",
 		IvaLabel:      "Sin IVA",
 		IvaNote:       "Este plan no aplica IVA.",
 		GrossVolume:   "$ 1.000,00",
@@ -139,6 +142,30 @@ func TestEscapePDFEncodesSpanishAccentsAndParens(t *testing.T) {
 	for _, want := range []string{`Liquidaci\363n`, `\(octubre\)`, `\227`, `\241`} {
 		if !strings.Contains(got, want) {
 			t.Errorf("escapePDF = %q, want substring %q", got, want)
+		}
+	}
+}
+
+func TestRenderSharesKeepsSignedAmountsWhenARubroIsNegative(t *testing.T) {
+	shares := func(weights ...int64) (float64, string) {
+		doc := StatementDoc{CategoryShares: []CategoryShare{
+			{Name: "Hardware", Amount: "$ 120,00", Weight: weights[0]},
+			{Name: strings.Repeat("Devoluciones de mostrador ", 12), Amount: "-$ 20,00", Weight: weights[1]},
+		}}
+		b := newBuilder()
+		start := b.y
+		renderShares(b, doc)
+		return b.y - start, b.pages[0].String()
+	}
+
+	withBar, _ := shares(12000, 2000)
+	withoutBar, text := shares(12000, -2000)
+	if withoutBar >= withBar {
+		t.Errorf("a negative rubro still draws the proportional bar (height %.0f, positive case %.0f)", withoutBar, withBar)
+	}
+	for _, want := range []string{"$ 120,00", "-$ 20,00", "\\205"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("legend missing %q", want)
 		}
 	}
 }
