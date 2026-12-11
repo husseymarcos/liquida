@@ -227,7 +227,8 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 	if err != nil {
 		return err
 	}
-	resolved, _, warnings, _, _, _, _, unassigned := analyzeTransactions(in.txns, in.categorizer)
+	analysis := analyzeTransactions(in.txns, in.categorizer)
+	resolved := analysis.categories
 	results, err := calculateReps(in, resolved)
 	if err != nil {
 		return err
@@ -236,29 +237,7 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 	if err != nil {
 		return err
 	}
-
-	if len(missingPlan) > 0 {
-		// Insert after any unclassified warning, mirroring guardrail order.
-		w := GuardrailWarning{
-			Code:    "missing_plan",
-			Message: "Hay vendedores con movimientos sin un plan de comisión vigente para este mes.",
-			Count:   len(missingPlan),
-		}
-		insertAt := 0
-		if len(warnings) > 0 && warnings[0].Code == string(commission.WarningUnclassifiedItems) {
-			insertAt = 1
-		}
-		warnings = append(warnings, GuardrailWarning{})
-		copy(warnings[insertAt+1:], warnings[insertAt:])
-		warnings[insertAt] = w
-	}
-	if unassigned > 0 {
-		warnings = append(warnings, GuardrailWarning{
-			Code:    "unassigned_transactions",
-			Message: fmt.Sprintf("%d movimiento(s) no tienen vendedor asignado y no entran en ninguna liquidación.", unassigned),
-			Count:   unassigned,
-		})
-	}
+	warnings := periodWarnings(analysis, len(missingPlan))
 
 	return db.Transaction(ctx, func(tx context.Context) error {
 		if _, err := model.Query[models.Statement]().

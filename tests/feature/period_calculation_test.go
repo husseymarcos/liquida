@@ -1,6 +1,7 @@
 package feature_test
 
 import (
+	"strings"
 	"testing"
 
 	"go.laravel.com/db"
@@ -76,5 +77,41 @@ func TestCalculatePeriodResolvesEffectiveDatedPlansPerRep(t *testing.T) {
 		if line.ExternalRef == nil || *line.ExternalRef != "DUP-1" {
 			t.Errorf("line for txn %d external ref = %v, want DUP-1", *line.TransactionID, line.ExternalRef)
 		}
+	}
+}
+
+// TestCalculatedWarningsMatchLiveGuardrails pins one warning order for
+// the warnings saved by a calculation and the live pre-close report.
+func TestCalculatedWarningsMatchLiveGuardrails(t *testing.T) {
+	client := tests.New(t)
+	w := buildCloseFlowWorld(t, client)
+	ctx := client.Context()
+
+	cfAddPlan(t, client, w, &w.ana.ID, "2026-01", cfPlanRules(500, nil))
+	cfAddTxn(t, client, w, w.imp, &w.ana, "Sin regla", "", "Tarjeta", 1000, "2026-10-01", string(models.SourcePrimarySales))
+	cfAddTxn(t, client, w, w.imp, &w.beto, "Sin plan", "", "Tarjeta", 1000, "2026-10-02", string(models.SourcePrimarySales))
+	cfAddTxn(t, client, w, w.imp, nil, "Sin vendedor", "", "Tarjeta", 1000, "2026-10-03", string(models.SourcePrimarySales))
+
+	if err := actions.CalculatePeriod(ctx, w.period); err != nil {
+		t.Fatalf("calculate: %v", err)
+	}
+	live, err := actions.ComputeGuardrails(ctx, cfLoadPeriod(t, client, w.period.ID))
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	want := []string{"unclassified_items", "missing_plan", "unassigned_transactions", "missing_secondary"}
+	var saved, liveCodes []string
+	for _, warning := range cfLoadPeriod(t, client, w.period.ID).WarningsJSON.V {
+		saved = append(saved, warning.Code)
+	}
+	for _, warning := range live.Warnings {
+		liveCodes = append(liveCodes, warning.Code)
+	}
+	if strings.Join(saved, ",") != strings.Join(want, ",") {
+		t.Errorf("saved warnings = %v, want %v", saved, want)
+	}
+	if strings.Join(liveCodes, ",") != strings.Join(want, ",") {
+		t.Errorf("live warnings = %v, want %v", liveCodes, want)
 	}
 }

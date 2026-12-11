@@ -181,26 +181,22 @@ func loadPreviousStatement(ctx context.Context, statement models.Statement, peri
 	return nil, nil
 }
 
-// VerifyStatementReport checks the frozen snapshot against itself:
-// lines == groups == commission total, and commission + adjustments ==
-// net payout, all to the exact cent.
+// VerifyStatementReport checks the frozen snapshot against itself: the
+// engine's balance invariant, the frozen adjustments against the
+// adjustments total, and the line gross amounts against the gross
+// volume, all to the exact cent.
 func VerifyStatementReport(report StatementReport) error {
 	stmt := report.Statement
-	var lineSum int64
-	for _, detail := range report.Lines {
-		lineSum += detail.Line.CommissionCents
+	lines := make([]models.StatementLine, len(report.Lines))
+	for i, detail := range report.Lines {
+		lines[i] = detail.Line
 	}
-	if lineSum != stmt.CommissionCents {
-		return fmt.Errorf("%w: lines sum %d, statement commission %d", ErrStatementUnbalanced, lineSum, stmt.CommissionCents)
+	groups := report.Groups
+	if len(groups) == 0 {
+		groups = legacyUngroupedTotal(lines)
 	}
-	if len(report.Groups) > 0 {
-		var groupSum int64
-		for _, group := range report.Groups {
-			groupSum += group.CommissionCents
-		}
-		if groupSum != stmt.CommissionCents {
-			return fmt.Errorf("%w: groups sum %d, statement commission %d", ErrStatementUnbalanced, groupSum, stmt.CommissionCents)
-		}
+	if _, err := reconcileStatement(stmt, lines, groups); err != nil {
+		return fmt.Errorf("%w: %w", ErrStatementUnbalanced, err)
 	}
 	var adjSum int64
 	for _, adj := range report.Adjustments {
@@ -209,24 +205,25 @@ func VerifyStatementReport(report StatementReport) error {
 	if adjSum != stmt.AdjustmentsCents {
 		return fmt.Errorf("%w: adjustments sum %d, statement adjustments %d", ErrStatementUnbalanced, adjSum, stmt.AdjustmentsCents)
 	}
-	if stmt.NetPayoutCents != stmt.CommissionCents+stmt.AdjustmentsCents {
-		return fmt.Errorf("%w: commission %d + adjustments %d != net payout %d", ErrStatementUnbalanced, stmt.CommissionCents, stmt.AdjustmentsCents, stmt.NetPayoutCents)
+	var grossSum int64
+	for _, detail := range report.Lines {
+		if detail.GrossCents == nil {
+			return nil
+		}
+		grossSum += *detail.GrossCents
 	}
-	if len(report.Lines) > 0 {
-		var grossSum int64
-		allKnown := true
-		for _, detail := range report.Lines {
-			if detail.GrossCents == nil {
-				allKnown = false
-				break
-			}
-			grossSum += *detail.GrossCents
-		}
-		if allKnown && grossSum != stmt.GrossVolumeCents {
-			return fmt.Errorf("%w: lines gross sum %d, statement gross volume %d", ErrStatementUnbalanced, grossSum, stmt.GrossVolumeCents)
-		}
+	if len(report.Lines) > 0 && grossSum != stmt.GrossVolumeCents {
+		return fmt.Errorf("%w: lines gross sum %d, statement gross volume %d", ErrStatementUnbalanced, grossSum, stmt.GrossVolumeCents)
 	}
 	return nil
+}
+
+func legacyUngroupedTotal(lines []models.StatementLine) []SummaryGroup {
+	var total int64
+	for _, line := range lines {
+		total += line.CommissionCents
+	}
+	return []SummaryGroup{{CommissionCents: total}}
 }
 
 func resolveLineDetail(line models.StatementLine, txn *models.Transaction) StatementLineDetail {

@@ -298,17 +298,24 @@ func parseSummary(stored db.JSON[map[string]any]) statementSummary {
 	return summary
 }
 
-// analyzeTransactions resolves categories live and derives the inbox and
-// coverage warnings for a transaction set.
-func analyzeTransactions(txns []models.Transaction, categorizer *commission.Categorizer) (
-	resolved map[int64]string,
-	inbox []UnclassifiedSubject,
-	warnings []GuardrailWarning,
-	primaryMax, secondaryMax string,
-	hasPrimary, hasSecondary bool,
-	unassigned int,
-) {
-	resolved = make(map[int64]string, len(txns))
+// transactionAnalysis is what a period's transactions say before any
+// statement exists: each transaction's resolved category, the
+// unclassified inbox, coverage of the primary and secondary exports, and
+// how many rows have no rep.
+type transactionAnalysis struct {
+	categories        map[int64]string
+	inbox             []UnclassifiedSubject
+	unclassifiedCount int
+	coverage          []GuardrailWarning
+	primaryMax        string
+	secondaryMax      string
+	hasPrimary        bool
+	hasSecondary      bool
+	unassigned        int
+}
+
+func analyzeTransactions(txns []models.Transaction, categorizer *commission.Categorizer) transactionAnalysis {
+	a := transactionAnalysis{categories: make(map[int64]string, len(txns))}
 	type bucket struct {
 		subject string
 		count   int
@@ -321,20 +328,19 @@ func analyzeTransactions(txns []models.Transaction, categorizer *commission.Cate
 
 	for _, txn := range txns {
 		category := ResolveCategory(txn, categorizer)
-		resolved[txn.ID] = category
+		a.categories[txn.ID] = category
 
 		if txn.RepID == nil {
-			unassigned++
+			a.unassigned++
 		}
+		d := txn.OccurredOn
 		if txn.SourceKind == models.SourceSecondaryTransfers {
-			hasSecondary = true
-			d := txn.OccurredOn
+			a.hasSecondary = true
 			if secondaryDate == nil || d.After(*secondaryDate) {
 				secondaryDate = &d
 			}
 		} else {
-			hasPrimary = true
-			d := txn.OccurredOn
+			a.hasPrimary = true
 			if primaryDate == nil || d.After(*primaryDate) {
 				primaryDate = &d
 			}
@@ -364,13 +370,14 @@ func analyzeTransactions(txns []models.Transaction, categorizer *commission.Cate
 		}
 	}
 
+	a.inbox = []UnclassifiedSubject{}
 	for _, b := range buckets {
 		repIDs := make([]int64, 0, len(b.repIDs))
 		for id := range b.repIDs {
 			repIDs = append(repIDs, id)
 		}
 		sort.Slice(repIDs, func(i, j int) bool { return repIDs[i] < repIDs[j] })
-		inbox = append(inbox, UnclassifiedSubject{
+		a.inbox = append(a.inbox, UnclassifiedSubject{
 			Subject:          b.subject,
 			ClientName:       b.subject,
 			TransactionCount: b.count,
@@ -378,57 +385,73 @@ func analyzeTransactions(txns []models.Transaction, categorizer *commission.Cate
 			LastOccurredOn:   b.last,
 			RepIDs:           repIDs,
 		})
+		a.unclassifiedCount += b.count
 	}
-	sort.Slice(inbox, func(i, j int) bool {
-		if inbox[i].TransactionCount != inbox[j].TransactionCount {
-			return inbox[i].TransactionCount > inbox[j].TransactionCount
+	sort.Slice(a.inbox, func(i, j int) bool {
+		if a.inbox[i].TransactionCount != a.inbox[j].TransactionCount {
+			return a.inbox[i].TransactionCount > a.inbox[j].TransactionCount
 		}
-		return inbox[i].Subject < inbox[j].Subject
+		return a.inbox[i].Subject < a.inbox[j].Subject
 	})
-	if inbox == nil {
-		inbox = []UnclassifiedSubject{}
-	}
-
-	unclassifiedCount := 0
-	subjects := make([]string, 0, len(inbox))
-	for _, item := range inbox {
-		unclassifiedCount += item.TransactionCount
-		subjects = append(subjects, item.Subject)
-	}
-	sort.Strings(subjects)
-	if unclassifiedCount > 0 {
-		warnings = append(warnings, GuardrailWarning{
-			Code:     string(commission.WarningUnclassifiedItems),
-			Message:  fmt.Sprintf("%d movimiento(s) siguen sin clasificar y necesitan una etiqueta antes del cierre.", unclassifiedCount),
-			Count:    unclassifiedCount,
-			Subjects: subjects,
-		})
-	}
 
 	if primaryDate != nil {
-		primaryMax = primaryDate.String()
+		a.primaryMax = primaryDate.String()
 	}
 	if secondaryDate != nil {
-		secondaryMax = secondaryDate.String()
+		a.secondaryMax = secondaryDate.String()
 	}
-	if hasPrimary && !hasSecondary {
-		warnings = append(warnings, GuardrailWarning{
+	if a.hasPrimary && !a.hasSecondary {
+		a.coverage = append(a.coverage, GuardrailWarning{
 			Code:    string(commission.WarningMissingSecondary),
 			Message: "Faltan los datos secundarios (transferencias/cobranzas) de este período.",
 		})
-	} else if hasPrimary && hasSecondary && secondaryDate != nil && primaryDate != nil && secondaryDate.Before(*primaryDate) {
-		warnings = append(warnings, GuardrailWarning{
+	} else if a.hasPrimary && a.hasSecondary && secondaryDate.Before(*primaryDate) {
+		lag := secondaryDate.DaysUntil(*primaryDate)
+		a.coverage = append(a.coverage, GuardrailWarning{
 			Code:             string(commission.WarningSecondaryDateLag),
-			Message:          fmt.Sprintf("Las transferencias llegan hasta el %s, %d día(s) antes que las ventas (%s).", secondaryMax, secondaryDate.DaysUntil(*primaryDate), primaryMax),
-			LagDays:          secondaryDate.DaysUntil(*primaryDate),
-			PrimaryMaxDate:   primaryMax,
-			SecondaryMaxDate: secondaryMax,
+			Message:          fmt.Sprintf("Las transferencias llegan hasta el %s, %d día(s) antes que las ventas (%s).", a.secondaryMax, lag, a.primaryMax),
+			LagDays:          lag,
+			PrimaryMaxDate:   a.primaryMax,
+			SecondaryMaxDate: a.secondaryMax,
 		})
 	}
-	if warnings == nil {
-		warnings = []GuardrailWarning{}
+	return a
+}
+
+// periodWarnings is the one ordered list of pre-close warnings, shown
+// live on the period page and persisted at calculate and close time:
+// unclassified items, reps without a plan, rows without a rep, then
+// export coverage.
+func periodWarnings(a transactionAnalysis, missingPlanCount int) []GuardrailWarning {
+	warnings := []GuardrailWarning{}
+	if a.unclassifiedCount > 0 {
+		subjects := make([]string, len(a.inbox))
+		for i, item := range a.inbox {
+			subjects[i] = item.Subject
+		}
+		sort.Strings(subjects)
+		warnings = append(warnings, GuardrailWarning{
+			Code:     string(commission.WarningUnclassifiedItems),
+			Message:  fmt.Sprintf("%d movimiento(s) siguen sin clasificar y necesitan una etiqueta antes del cierre.", a.unclassifiedCount),
+			Count:    a.unclassifiedCount,
+			Subjects: subjects,
+		})
 	}
-	return resolved, inbox, warnings, primaryMax, secondaryMax, hasPrimary, hasSecondary, unassigned
+	if missingPlanCount > 0 {
+		warnings = append(warnings, GuardrailWarning{
+			Code:    "missing_plan",
+			Message: "Hay vendedores con movimientos sin un plan de comisión vigente para este mes.",
+			Count:   missingPlanCount,
+		})
+	}
+	if a.unassigned > 0 {
+		warnings = append(warnings, GuardrailWarning{
+			Code:    "unassigned_transactions",
+			Message: fmt.Sprintf("%d movimiento(s) no tienen vendedor asignado y no entran en ninguna liquidación.", a.unassigned),
+			Count:   a.unassigned,
+		})
+	}
+	return append(warnings, a.coverage...)
 }
 
 func warningsForJSON(warnings []GuardrailWarning) db.JSON[[]models.PeriodWarning] {
