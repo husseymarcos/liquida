@@ -2,6 +2,8 @@ package actions
 
 import (
 	"context"
+	"sort"
+	"strconv"
 
 	"app/internal/statementpdf"
 	"app/models"
@@ -19,6 +21,7 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 		RepName:       report.Rep.Name,
 		RepCode:       report.Rep.Code,
 		StatusLabel:   statementStatusLabel(stmt.Status),
+		Draft:         stmt.Status != models.StatementFinal,
 		IvaLabel:      IvaModeLabel(stmt.IvaMode),
 		IvaNote:       IvaModeNote(stmt.IvaMode),
 		GrossVolume:   FormatCents(stmt.GrossVolumeCents),
@@ -28,13 +31,27 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 		NetPayout:     FormatCents(stmt.NetPayoutCents),
 	}
 
+	byCategory := map[string]int64{}
+	var categories []string
 	for _, group := range report.Groups {
+		if _, ok := byCategory[group.Category]; !ok {
+			categories = append(categories, group.Category)
+		}
+		byCategory[group.Category] += group.CommissionCents
 		doc.Groups = append(doc.Groups, statementpdf.GroupRow{
 			Category:   group.Category,
 			Method:     group.PaymentMethod,
 			Lines:      group.LineCount,
 			Base:       FormatCents(group.BaseCents),
 			Commission: FormatCents(group.CommissionCents),
+		})
+	}
+	sort.SliceStable(categories, func(i, j int) bool { return byCategory[categories[i]] > byCategory[categories[j]] })
+	for _, category := range categories {
+		doc.CategoryShares = append(doc.CategoryShares, statementpdf.CategoryShare{
+			Name:   category,
+			Amount: FormatCents(byCategory[category]),
+			Weight: byCategory[category],
 		})
 	}
 	for _, adj := range report.Adjustments {
@@ -44,24 +61,19 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 		})
 	}
 	for _, detail := range report.Lines {
-		doc.DetailLines = append(doc.DetailLines, statementpdf.DetailRow{
-			Date:       detail.OccurredOn,
+		row := statementpdf.DetailRow{
+			Date:       shortDateES(detail.OccurredOn),
 			Client:     detail.ClientName,
 			Category:   detail.Category,
 			Method:     detail.PaymentMethod,
 			Base:       FormatCents(detail.Line.BaseCents),
 			Rate:       FormatBps(detail.Line.RateBps),
 			Commission: FormatCents(detail.Line.CommissionCents),
-		})
-		if detail.Line.PromoBps > 0 {
-			doc.PromoLines = append(doc.PromoLines, statementpdf.PromoRow{
-				Date:       detail.OccurredOn,
-				Client:     detail.ClientName,
-				Category:   detail.Category,
-				Promo:      "+" + FormatBps(detail.Line.PromoBps),
-				Commission: FormatCents(detail.Line.CommissionCents),
-			})
 		}
+		if detail.Line.PromoBps > 0 {
+			row.Promo = "+" + FormatBps(detail.Line.PromoBps)
+		}
+		doc.DetailLines = append(doc.DetailLines, row)
 	}
 
 	if report.Previous != nil {
@@ -127,7 +139,20 @@ func RenderCompanyPDF(ctx context.Context, workspace models.Workspace, period mo
 
 func statementStatusLabel(status models.StatementStatus) string {
 	if status == models.StatementFinal {
-		return "Congelada"
+		return "Período cerrado"
 	}
 	return "Borrador"
+}
+
+// shortDateES renders a YYYY-MM-DD date as "9 dic" for tables.
+func shortDateES(isoDate string) string {
+	if !isISODate(isoDate) {
+		return isoDate
+	}
+	month, _ := strconv.Atoi(isoDate[5:7])
+	day, _ := strconv.Atoi(isoDate[8:10])
+	if month < 1 || month > 12 {
+		return isoDate
+	}
+	return strconv.Itoa(day) + " " + monthNamesES[month][:3]
 }

@@ -11,6 +11,7 @@ import (
 
 	"app/handlers/adjustments"
 	"app/handlers/categoryrules"
+	"app/handlers/demostatements"
 	"app/handlers/designsystem"
 	"app/handlers/imports"
 	"app/handlers/importtemplates"
@@ -27,6 +28,8 @@ import (
 
 func Web(route *routing.Router, cfg *config.Config) {
 	route.Get("/", welcome.Show)
+	route.Get("/demo/liquidacion.pdf", demostatements.ShowPDF).Name("demo.pdf")
+	route.Get("/demo/auditoria.csv", demostatements.AuditCSV).Name("demo.audit_csv")
 
 	// The component catalogue is a development tool, served only locally and in tests.
 	if cfg.App.Env == config.Local || cfg.App.Env == config.Testing {
