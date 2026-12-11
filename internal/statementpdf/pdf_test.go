@@ -145,3 +145,27 @@ func TestEscapePDFEncodesSpanishAccentsAndParens(t *testing.T) {
 		}
 	}
 }
+
+func TestRenderSharesKeepsSignedAmountsWhenARubroIsNegative(t *testing.T) {
+	shares := func(weights ...int64) (float64, string) {
+		doc := StatementDoc{CategoryShares: []CategoryShare{
+			{Name: "Hardware", Amount: "$ 120,00", Weight: weights[0]},
+			{Name: strings.Repeat("Devoluciones de mostrador ", 12), Amount: "-$ 20,00", Weight: weights[1]},
+		}}
+		b := newBuilder()
+		start := b.y
+		renderShares(b, doc)
+		return b.y - start, b.pages[0].String()
+	}
+
+	withBar, _ := shares(12000, 2000)
+	withoutBar, text := shares(12000, -2000)
+	if withoutBar >= withBar {
+		t.Errorf("a negative rubro still draws the proportional bar (height %.0f, positive case %.0f)", withoutBar, withBar)
+	}
+	for _, want := range []string{"$ 120,00", "-$ 20,00", "\\205"} {
+		if !strings.Contains(text, want) {
+			t.Errorf("legend missing %q", want)
+		}
+	}
+}

@@ -59,7 +59,7 @@ func DemoStatementReport() (StatementReport, error) {
 		line := models.StatementLine{
 			Description:     sale.client + " — " + sale.category,
 			BaseCents:       base,
-			RateBps:         sale.rateBps,
+			RateBps:         sale.rateBps + sale.promoBps,
 			PromoBps:        sale.promoBps,
 			SplitBps:        10_000,
 			CommissionCents: cents,

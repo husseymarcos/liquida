@@ -214,38 +214,50 @@ var shareColors = []rgb{colorFg, colorAccent, colorSubtle, colorLine}
 
 func renderShares(b *builder, doc StatementDoc) {
 	var total int64
+	proportional := true
 	for _, s := range doc.CategoryShares {
 		total += s.Weight
+		proportional = proportional && s.Weight >= 0
 	}
-	if total <= 0 {
+	if len(doc.CategoryShares) == 0 {
 		return
 	}
+	b.ensure(80)
 	b.title("De dónde sale tu comisión", fmt.Sprintf("Por rubro, sobre %d ventas del período.", len(doc.DetailLines)))
 
-	const gap = 3.0
-	free := usableW - gap*float64(len(doc.CategoryShares)-1)
-	x := margin
-	for i, s := range doc.CategoryShares {
-		w := free * float64(s.Weight) / float64(total)
-		if w > 0 {
-			b.fillRound(x, b.y, w, 9, min(4.5, w/2), shareColors[i%len(shareColors)])
+	// A return can leave a rubro negative; then only the signed legend is honest.
+	if proportional && total > 0 {
+		const gap = 3.0
+		free := usableW - gap*float64(len(doc.CategoryShares)-1)
+		x := margin
+		for i, s := range doc.CategoryShares {
+			w := free * float64(s.Weight) / float64(total)
+			if w > 0 {
+				b.fillRound(x, b.y, w, 9, min(4.5, w/2), shareColors[i%len(shareColors)])
+			}
+			x += w + gap
 		}
-		x += w + gap
+		b.y += 24
+	} else {
+		b.y += 8
 	}
-	b.y += 24
 
 	name := style{regular, 8.6, colorMuted, 0}
 	amount := style{medium, 8.6, colorFg, 0}
-	x = margin
+	x := margin
 	for i, s := range doc.CategoryShares {
-		w := 10 + name.width(s.Name) + 4 + moneyWidth(amount, s.Amount)
+		label := name.fit(s.Name, usableW-14-moneyWidth(amount, s.Amount))
+		w := 10 + name.width(label) + 4 + moneyWidth(amount, s.Amount)
 		if x > margin && x+w > margin+usableW {
 			x = margin
 			b.y += 15
 		}
+		if b.y+8 > bottomY {
+			b.newPage()
+		}
 		b.fillRound(x, b.y-6, 6, 6, 3, shareColors[i%len(shareColors)])
-		b.text(x+10, b.y, name, s.Name)
-		b.money(x+10+name.width(s.Name)+4, b.y, amount, colorSubtle, s.Amount, false)
+		b.text(x+10, b.y, name, label)
+		b.money(x+10+name.width(label)+4, b.y, amount, colorSubtle, s.Amount, false)
 		x += w + 14
 	}
 	b.y += 22
@@ -298,7 +310,7 @@ func renderDetail(b *builder, doc StatementDoc) {
 		}
 	}
 	if len(promos) > 0 {
-		b.text(margin, b.y+2, style{regular, 8.6, colorMuted, 0}, "* Tasa base; a esa venta se le suma una promo de "+strings.Join(promos, ", ")+".")
+		b.text(margin, b.y+2, style{regular, 8.6, colorMuted, 0}, "* La tasa incluye una promo de "+strings.Join(promos, ", ")+".")
 		b.y += 14
 	}
 
