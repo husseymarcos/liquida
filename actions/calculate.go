@@ -293,15 +293,15 @@ func persistStatement(tx context.Context, period models.Period, result repCalcul
 			CommissionCents: g.CommissionCents,
 		}
 	}
-	summaryAdjs := make([]summaryAdjustment, len(result.adjs))
+	summaryAdjs := make([]SnapshotAdjustment, len(result.adjs))
 	for i, adj := range result.adjs {
-		summaryAdjs[i] = summaryAdjustment{
+		summaryAdjs[i] = SnapshotAdjustment{
 			AmountCents:  adj.AmountCents,
 			Reason:       adj.Reason,
 			AdjustmentID: adj.ID,
 		}
 	}
-	summaryJSON, err := summaryToJSON(statementSummary{
+	summaryJSON, err := summaryToJSON(StatementSummary{
 		Groups:            groups,
 		BaseVolumeCents:   result.engine.BaseVolumeCents,
 		LineCount:         len(result.lines),
@@ -368,12 +368,12 @@ func persistStatement(tx context.Context, period models.Period, result repCalcul
 	return nil
 }
 
-func summaryToJSON(summary statementSummary) (db.JSON[map[string]any], error) {
+func summaryToJSON(summary StatementSummary) (db.JSON[map[string]any], error) {
 	if summary.Groups == nil {
 		summary.Groups = []SummaryGroup{}
 	}
 	if summary.Adjustments == nil {
-		summary.Adjustments = []summaryAdjustment{}
+		summary.Adjustments = []SnapshotAdjustment{}
 	}
 	raw, err := json.Marshal(summary)
 	if err != nil {

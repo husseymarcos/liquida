@@ -174,7 +174,7 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 	}
 	dash.Totals.TransactionCount = txnCount
 
-	var previousLines []models.StatementLine
+	var previousLines []StatementLineDetail
 	if previous != nil {
 		previousStatements, pl, err := periodStatements(ctx, workspace.ID, previous.ID)
 		if err != nil {
@@ -246,7 +246,7 @@ func toDashboardPeriod(period models.Period) DashboardPeriod {
 	}
 }
 
-func periodStatements(ctx context.Context, workspaceID, periodID int64) ([]models.Statement, []models.StatementLine, error) {
+func periodStatements(ctx context.Context, workspaceID, periodID int64) ([]models.Statement, []StatementLineDetail, error) {
 	statements, err := model.Query[models.Statement]().
 		WhereEq("workspace_id", workspaceID).
 		WhereEq("period_id", periodID).
@@ -262,7 +262,11 @@ func periodStatements(ctx context.Context, workspaceID, periodID int64) ([]model
 		WhereEq("workspace_id", workspaceID).
 		WhereIn("statement_id", ids).
 		Get(ctx)
-	return statements, lines, err
+	if err != nil {
+		return nil, nil, err
+	}
+	details, err := frozenLineDetails(ctx, workspaceID, lines)
+	return statements, details, err
 }
 
 func summarizeStatements(statements []models.Statement, repByID map[int64]models.Rep) (DashboardTotals, []DashboardRep) {
@@ -290,18 +294,18 @@ func summarizeStatements(statements []models.Statement, repByID map[int64]models
 	return totals, reps
 }
 
-func commissionByCategory(lines []models.StatementLine, totalCents int64) []DashboardCategory {
+func commissionByCategory(lines []StatementLineDetail, totalCents int64) []DashboardCategory {
 	byName := map[string]int64{}
 	for _, line := range lines {
 		// Adjustment lines carry no transaction and no category.
-		if line.TransactionID == nil {
+		if line.Line.TransactionID == nil {
 			continue
 		}
 		name := commission.UnclassifiedCategory
-		if line.Category != nil && strings.TrimSpace(*line.Category) != "" {
-			name = *line.Category
+		if strings.TrimSpace(line.Category) != "" {
+			name = line.Category
 		}
-		byName[name] += line.CommissionCents
+		byName[name] += line.Line.CommissionCents
 	}
 	categories := make([]DashboardCategory, 0, len(byName))
 	for name, cents := range byName {
@@ -327,14 +331,14 @@ func shareBps(part, total int64) int64 {
 	return (part*10_000*2 + total) / (total * 2)
 }
 
-func dashboardPacing(period models.Period, lines []models.StatementLine, previous *models.Period, previousLines []models.StatementLine) (*DashboardPacing, *int64, error) {
-	current, throughDay := paceLines(lines)
+func dashboardPacing(period models.Period, lines []StatementLineDetail, previous *models.Period, previousLines []StatementLineDetail) (*DashboardPacing, *int64, error) {
+	current, throughDay := pacingLines(lines)
 	if throughDay == 0 {
 		return nil, nil, nil
 	}
 	var prior []commission.Line
 	if previous != nil {
-		prior, _ = paceLines(previousLines)
+		prior, _ = pacingLines(previousLines)
 	}
 	result, err := commission.Pace(commission.PaceInput{
 		Current:          current,
@@ -351,31 +355,6 @@ func dashboardPacing(period models.Period, lines []models.StatementLine, previou
 		ProjectedCommissionCents: result.ProjectedCommissionCents,
 		CommissionChangeBps:      result.CommissionChangeBps,
 	}, result.GrossChangeBps, nil
-}
-
-// paceLines converts snapshot statement lines to engine lines for
-// pacing, returning the latest day of the month present.
-func paceLines(lines []models.StatementLine) ([]commission.Line, int) {
-	out := make([]commission.Line, 0, len(lines))
-	throughDay := 0
-	for _, line := range lines {
-		if line.OccurredOn == nil {
-			continue
-		}
-		var gross int64
-		if line.GrossCents != nil {
-			gross = *line.GrossCents
-		}
-		throughDay = max(throughDay, line.OccurredOn.Day)
-		out = append(out, commission.Line{
-			OccurredOn:      line.OccurredOn.In(time.UTC),
-			GrossCents:      gross,
-			BaseCents:       line.BaseCents,
-			RateBps:         line.EffectiveRateBps,
-			CommissionCents: line.CommissionCents,
-		})
-	}
-	return out, throughDay
 }
 
 func recentActivity(ctx context.Context, workspaceID int64, periods []models.Period) ([]DashboardActivity, error) {

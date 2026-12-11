@@ -4,7 +4,6 @@ import (
 	"context"
 	"sort"
 	"strings"
-	"time"
 
 	"go.laravel.com/model"
 
@@ -189,14 +188,7 @@ func LoadPortalData(ctx context.Context, rep models.Rep) (PortalData, error) {
 }
 
 func toPortalStatement(stmt models.Statement, period models.Period) PortalStatement {
-	groups := GroupsFromSummary(stmt.SummaryJSON)
-	if groups == nil {
-		groups = []SummaryGroup{}
-	}
-	adjustments := AdjustmentsFromSummary(stmt.SummaryJSON)
-	if adjustments == nil {
-		adjustments = []SnapshotAdjustment{}
-	}
+	summary := ReadSummary(stmt.SummaryJSON)
 	hasPDF := stmt.PdfPath != nil && strings.TrimSpace(*stmt.PdfPath) != ""
 	return PortalStatement{
 		StatementID:      stmt.ID,
@@ -209,8 +201,8 @@ func toPortalStatement(stmt models.Statement, period models.Period) PortalStatem
 		NetPayoutCents:   stmt.NetPayoutCents,
 		IvaMode:          stmt.IvaMode,
 		IvaLabel:         IvaModeLabel(stmt.IvaMode),
-		Groups:           groups,
-		Adjustments:      adjustments,
+		Groups:           summary.Groups,
+		Adjustments:      summary.Adjustments,
 		HasPDF:           hasPDF,
 	}
 }
@@ -265,10 +257,8 @@ func loadPortalPacing(ctx context.Context, rep models.Rep, current portalDatedSt
 	}, nil
 }
 
-// portalLines converts one statement's frozen lines to engine lines,
-// resolving the date and gross amount from the source transaction
-// when the snapshot columns are empty. It also returns the latest
-// day-of-month present.
+// portalLines resolves one statement's frozen lines into engine lines
+// for pacing, with the latest day-of-month present.
 func portalLines(ctx context.Context, rep models.Rep, stmt models.Statement) ([]commission.Line, int, error) {
 	lines, err := model.Query[models.StatementLine]().
 		WhereEq("workspace_id", rep.WorkspaceID).
@@ -278,60 +268,10 @@ func portalLines(ctx context.Context, rep models.Rep, stmt models.Statement) ([]
 	if err != nil {
 		return nil, 0, err
 	}
-
-	txnByID := map[int64]models.Transaction{}
-	var txnIDs []int64
-	for _, line := range lines {
-		if line.TransactionID != nil {
-			txnIDs = append(txnIDs, *line.TransactionID)
-		}
+	details, err := frozenLineDetails(ctx, rep.WorkspaceID, lines)
+	if err != nil {
+		return nil, 0, err
 	}
-	if len(txnIDs) > 0 {
-		txns, err := model.Query[models.Transaction]().
-			WhereEq("workspace_id", rep.WorkspaceID).
-			WhereIn("id", txnIDs).
-			Get(ctx)
-		if err != nil {
-			return nil, 0, err
-		}
-		for _, txn := range txns {
-			txnByID[txn.ID] = txn
-		}
-	}
-
-	engineLines := make([]commission.Line, 0, len(lines))
-	throughDay := 0
-	for _, line := range lines {
-		var occurred int
-		var occurredOn = line.OccurredOn
-		if occurredOn != nil {
-			occurred = occurredOn.Day
-		} else if line.TransactionID != nil {
-			if txn, ok := txnByID[*line.TransactionID]; ok {
-				occurred = txn.OccurredOn.Day
-				d := txn.OccurredOn
-				occurredOn = &d
-			}
-		}
-		if occurredOn == nil {
-			continue
-		}
-		gross := int64(0)
-		if line.GrossCents != nil {
-			gross = *line.GrossCents
-		} else if line.TransactionID != nil {
-			if txn, ok := txnByID[*line.TransactionID]; ok {
-				gross = txn.GrossCents
-			}
-		}
-		if occurred > throughDay {
-			throughDay = occurred
-		}
-		engineLines = append(engineLines, commission.Line{
-			OccurredOn:      occurredOn.In(time.UTC),
-			GrossCents:      gross,
-			CommissionCents: line.CommissionCents,
-		})
-	}
+	engineLines, throughDay := pacingLines(details)
 	return engineLines, throughDay, nil
 }

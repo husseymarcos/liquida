@@ -5,6 +5,9 @@ import (
 	"net/url"
 	"testing"
 
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+
 	"app/actions"
 	"app/database/factories"
 	"app/models"
@@ -15,7 +18,7 @@ import (
 //
 //	October:  Ana Software 1.000,00 @10% = 100,00; Beto Hardware 2.000,00 @5% = 100,00
 //	November: Ana Software 2.000,00 @10% = 200,00; Beto Hardware 1.000,00 @5% =  50,00
-func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(string) actions.Dashboard) {
+func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(string) actions.Dashboard, *laraveltest.Client) {
 	t.Helper()
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
@@ -58,11 +61,11 @@ func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(stri
 			AssertInertia("Workspaces/Show")
 		return resp.Prop[actions.Dashboard]("dashboard")
 	}
-	return w, november, load
+	return w, november, load, client
 }
 
 func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
-	w, november, load := buildDashboardWorld(t)
+	w, november, load, _ := buildDashboardWorld(t)
 
 	dash := load("")
 
@@ -116,7 +119,7 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 }
 
 func TestDashboardSelectsClosedPeriodWithoutPacing(t *testing.T) {
-	w, _, load := buildDashboardWorld(t)
+	w, _, load, _ := buildDashboardWorld(t)
 
 	dash := load(fmt.Sprintf("?period=%d", w.period.ID))
 
@@ -161,4 +164,27 @@ func TestSignedInHomeAndLoginLandOnDashboard(t *testing.T) {
 
 	client.Post("/login", url.Values{"email": {fix.member.Email}, "password": {"password"}}).
 		AssertRedirect(dashboard)
+}
+
+// TestDashboardReadsLegacyLinesThroughTheSourceTransaction covers lines
+// frozen before the snapshot columns existed: the dashboard falls back
+// to the source transaction like every other statement reader, instead
+// of dropping the lines from pacing and categories.
+func TestDashboardReadsLegacyLinesThroughTheSourceTransaction(t *testing.T) {
+	_, november, load, client := buildDashboardWorld(t)
+	before := load("")
+
+	if _, err := db.Exec(client.Context(), "update statement_lines set occurred_on = null, gross_cents = null, category = null, client_name = null where statement_id in (select id from statements where period_id = ?)", november.ID); err != nil {
+		t.Fatal(err)
+	}
+	after := load("")
+
+	if after.Pacing == nil || after.Pacing.ThroughDay != before.Pacing.ThroughDay ||
+		after.Pacing.ProjectedCommissionCents != before.Pacing.ProjectedCommissionCents ||
+		*after.Pacing.CommissionChangeBps != *before.Pacing.CommissionChangeBps {
+		t.Errorf("legacy pacing = %+v, want %+v", after.Pacing, before.Pacing)
+	}
+	if len(after.Categories) != len(before.Categories) || after.Categories[0] != before.Categories[0] {
+		t.Errorf("legacy categories = %+v, want %+v", after.Categories, before.Categories)
+	}
 }

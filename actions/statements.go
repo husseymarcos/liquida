@@ -6,9 +6,11 @@ import (
 	"fmt"
 	"sort"
 	"strings"
+	"time"
 
 	"go.laravel.com/model"
 
+	"app/internal/commission"
 	"app/models"
 )
 
@@ -96,36 +98,8 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 	if err != nil {
 		return report, err
 	}
-
-	txnByID := map[int64]models.Transaction{}
-	var txnIDs []int64
-	for _, line := range lines {
-		if line.TransactionID != nil {
-			txnIDs = append(txnIDs, *line.TransactionID)
-		}
-	}
-	if len(txnIDs) > 0 {
-		txns, err := model.Query[models.Transaction]().
-			WhereEq("workspace_id", statement.WorkspaceID).
-			WhereIn("id", txnIDs).
-			Get(ctx)
-		if err != nil {
-			return report, err
-		}
-		for _, txn := range txns {
-			txnByID[txn.ID] = txn
-		}
-	}
-
-	report.Lines = make([]StatementLineDetail, len(lines))
-	for i, line := range lines {
-		var txn *models.Transaction
-		if line.TransactionID != nil {
-			if found, ok := txnByID[*line.TransactionID]; ok {
-				txn = &found
-			}
-		}
-		report.Lines[i] = resolveLineDetail(line, txn)
+	if report.Lines, err = frozenLineDetails(ctx, statement.WorkspaceID, lines); err != nil {
+		return report, err
 	}
 	sort.SliceStable(report.Lines, func(i, j int) bool {
 		if report.Lines[i].OccurredOn != report.Lines[j].OccurredOn {
@@ -134,9 +108,10 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 		return report.Lines[i].Line.ID < report.Lines[j].Line.ID
 	})
 
-	report.Groups = GroupsFromSummary(statement.SummaryJSON)
-	report.Adjustments = AdjustmentsFromSummary(statement.SummaryJSON)
-	report.BaseVolumeCents = BaseVolumeFromSummary(statement.SummaryJSON)
+	summary := ReadSummary(statement.SummaryJSON)
+	report.Groups = summary.Groups
+	report.Adjustments = summary.Adjustments
+	report.BaseVolumeCents = summary.BaseVolumeCents
 
 	previous, err := loadPreviousStatement(ctx, statement, period)
 	if err != nil {
@@ -150,35 +125,116 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 	return report, nil
 }
 
+// loadPreviousStatement finds the rep's statement in the nearest
+// earlier period of the workspace.
 func loadPreviousStatement(ctx context.Context, statement models.Statement, period models.Period) (*PreviousStatement, error) {
 	periods, err := model.Query[models.Period]().
 		WhereEq("workspace_id", statement.WorkspaceID).
-		OrderByDesc("year_month").
-		OrderByDesc("id").
 		Get(ctx)
 	if err != nil {
 		return nil, err
 	}
-	for _, candidate := range periods {
-		if candidate.YearMonth >= period.YearMonth {
+	statements, err := model.Query[models.Statement]().
+		WhereEq("workspace_id", statement.WorkspaceID).
+		WhereEq("rep_id", statement.RepID).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	return previousStatement(period, periods, statements), nil
+}
+
+func previousStatement(current models.Period, periods []models.Period, statements []models.Statement) *PreviousStatement {
+	periodByID := make(map[int64]models.Period, len(periods))
+	for _, p := range periods {
+		periodByID[p.ID] = p
+	}
+	var best *models.Statement
+	var bestPeriod models.Period
+	for i, stmt := range statements {
+		p, ok := periodByID[stmt.PeriodID]
+		if !ok || p.YearMonth >= current.YearMonth {
 			continue
 		}
-		prev, err := model.Query[models.Statement]().
-			WhereEq("workspace_id", statement.WorkspaceID).
-			WhereEq("period_id", candidate.ID).
-			WhereEq("rep_id", statement.RepID).
-			First(ctx)
+		if best == nil || p.YearMonth > bestPeriod.YearMonth || (p.YearMonth == bestPeriod.YearMonth && p.ID > bestPeriod.ID) {
+			best, bestPeriod = &statements[i], p
+		}
+	}
+	if best == nil {
+		return nil
+	}
+	return &PreviousStatement{
+		YearMonth:        bestPeriod.YearMonth,
+		GrossVolumeCents: best.GrossVolumeCents,
+		CommissionCents:  best.CommissionCents,
+		NetPayoutCents:   best.NetPayoutCents,
+	}
+}
+
+// frozenLineDetails resolves frozen statement lines for display, export
+// and pacing. This is the one place the fallback policy lives: snapshot
+// columns first, then the source transaction (for rows calculated before
+// the snapshot columns existed), then the description written at
+// calculation time.
+func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.StatementLine) ([]StatementLineDetail, error) {
+	var txnIDs []int64
+	for _, line := range lines {
+		if line.TransactionID != nil {
+			txnIDs = append(txnIDs, *line.TransactionID)
+		}
+	}
+	txnByID := map[int64]models.Transaction{}
+	if len(txnIDs) > 0 {
+		txns, err := model.Query[models.Transaction]().
+			WhereEq("workspace_id", workspaceID).
+			WhereIn("id", txnIDs).
+			Get(ctx)
+		if err != nil {
+			return nil, err
+		}
+		for _, txn := range txns {
+			txnByID[txn.ID] = txn
+		}
+	}
+
+	details := make([]StatementLineDetail, len(lines))
+	for i, line := range lines {
+		var txn *models.Transaction
+		if line.TransactionID != nil {
+			if found, ok := txnByID[*line.TransactionID]; ok {
+				txn = &found
+			}
+		}
+		details[i] = resolveLineDetail(line, txn)
+	}
+	return details, nil
+}
+
+// pacingLines converts resolved frozen lines into engine lines for
+// commission.Pace, skipping lines without a date, and returns the latest
+// day of the month present.
+func pacingLines(details []StatementLineDetail) ([]commission.Line, int) {
+	out := make([]commission.Line, 0, len(details))
+	throughDay := 0
+	for _, detail := range details {
+		occurredOn, err := time.Parse("2006-01-02", detail.OccurredOn)
 		if err != nil {
 			continue
 		}
-		return &PreviousStatement{
-			YearMonth:        candidate.YearMonth,
-			GrossVolumeCents: prev.GrossVolumeCents,
-			CommissionCents:  prev.CommissionCents,
-			NetPayoutCents:   prev.NetPayoutCents,
-		}, nil
+		var gross int64
+		if detail.GrossCents != nil {
+			gross = *detail.GrossCents
+		}
+		throughDay = max(throughDay, occurredOn.Day())
+		out = append(out, commission.Line{
+			OccurredOn:      occurredOn,
+			GrossCents:      gross,
+			BaseCents:       detail.Line.BaseCents,
+			RateBps:         detail.Line.EffectiveRateBps,
+			CommissionCents: detail.Line.CommissionCents,
+		})
 	}
-	return nil, nil
+	return out, throughDay
 }
 
 // VerifyStatementReport checks the frozen snapshot against itself: the

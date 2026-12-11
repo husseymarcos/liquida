@@ -71,18 +71,42 @@ type SummaryGroup struct {
 	CommissionCents int64  `json:"commission_cents"`
 }
 
-type summaryAdjustment struct {
+// StatementSummary is the summary_json frozen onto a statement at
+// calculation time: group subtotals, the rate-base volume and the manual
+// adjustments its totals were built from. Readers use it instead of the
+// live adjustments table.
+type StatementSummary struct {
+	Groups            []SummaryGroup       `json:"groups"`
+	BaseVolumeCents   int64                `json:"base_volume_cents"`
+	LineCount         int                  `json:"line_count"`
+	UnclassifiedCount int                  `json:"unclassified_count"`
+	Adjustments       []SnapshotAdjustment `json:"adjustments"`
+}
+
+// SnapshotAdjustment is one manual adjustment frozen into a statement
+// summary at calculation time.
+type SnapshotAdjustment struct {
 	AmountCents  int64  `json:"amount_cents"`
 	Reason       string `json:"reason"`
 	AdjustmentID int64  `json:"adjustment_id"`
 }
 
-type statementSummary struct {
-	Groups            []SummaryGroup      `json:"groups"`
-	BaseVolumeCents   int64               `json:"base_volume_cents"`
-	LineCount         int                 `json:"line_count"`
-	UnclassifiedCount int                 `json:"unclassified_count"`
-	Adjustments       []summaryAdjustment `json:"adjustments"`
+// ReadSummary parses a statement's frozen summary. Its slices are never
+// nil, and an unreadable summary reads as empty.
+func ReadSummary(stored db.JSON[map[string]any]) StatementSummary {
+	var summary StatementSummary
+	if raw, err := json.Marshal(stored.V); err == nil {
+		if err := json.Unmarshal(raw, &summary); err != nil {
+			summary = StatementSummary{}
+		}
+	}
+	if summary.Groups == nil {
+		summary.Groups = []SummaryGroup{}
+	}
+	if summary.Adjustments == nil {
+		summary.Adjustments = []SnapshotAdjustment{}
+	}
+	return summary
 }
 
 // Guardrails is the live pre-close report for a period.
@@ -241,61 +265,6 @@ func loadEnginePlans(ctx context.Context, workspaceID int64) ([]commission.Plan,
 		enginePlans[i] = toEnginePlan(plan)
 	}
 	return enginePlans, nil
-}
-
-// GroupsFromSummary extracts the persisted group subtotals from a
-// statement summary.
-func GroupsFromSummary(stored db.JSON[map[string]any]) []SummaryGroup {
-	return parseSummary(stored).Groups
-}
-
-// SnapshotAdjustment is one manual adjustment frozen into a statement
-// summary at calculation time.
-type SnapshotAdjustment struct {
-	AmountCents  int64  `json:"amount_cents"`
-	Reason       string `json:"reason"`
-	AdjustmentID int64  `json:"adjustment_id"`
-}
-
-// AdjustmentsFromSummary extracts the adjustments frozen into a
-// statement summary at calculation time. These are the amounts the
-// statement totals were built from, so exports read them instead of
-// the live adjustments table.
-func AdjustmentsFromSummary(stored db.JSON[map[string]any]) []SnapshotAdjustment {
-	raw := parseSummary(stored).Adjustments
-	out := make([]SnapshotAdjustment, len(raw))
-	for i, adj := range raw {
-		out[i] = SnapshotAdjustment{
-			AmountCents:  adj.AmountCents,
-			Reason:       adj.Reason,
-			AdjustmentID: adj.AdjustmentID,
-		}
-	}
-	return out
-}
-
-// BaseVolumeFromSummary extracts the rate-base volume frozen into a
-// statement summary (net of IVA under the excluded mode).
-func BaseVolumeFromSummary(stored db.JSON[map[string]any]) int64 {
-	return parseSummary(stored).BaseVolumeCents
-}
-
-func parseSummary(stored db.JSON[map[string]any]) statementSummary {
-	raw, err := json.Marshal(stored.V)
-	if err != nil {
-		return statementSummary{Groups: []SummaryGroup{}, Adjustments: []summaryAdjustment{}}
-	}
-	var summary statementSummary
-	if err := json.Unmarshal(raw, &summary); err != nil {
-		return statementSummary{Groups: []SummaryGroup{}, Adjustments: []summaryAdjustment{}}
-	}
-	if summary.Groups == nil {
-		summary.Groups = []SummaryGroup{}
-	}
-	if summary.Adjustments == nil {
-		summary.Adjustments = []summaryAdjustment{}
-	}
-	return summary
 }
 
 // transactionAnalysis is what a period's transactions say before any

@@ -382,7 +382,7 @@ func Show(r *web.Request) *web.Response {
 			Status:           stmt.Status,
 			StatusLabel:      stmt.Status.Label(),
 			HasPDF:           stmt.PdfPath != nil && *stmt.PdfPath != "",
-			Groups:           actions.GroupsFromSummary(stmt.SummaryJSON),
+			Groups:           actions.ReadSummary(stmt.SummaryJSON).Groups,
 			Lines:            linesByStatement[stmt.ID],
 		}
 		if statementProps[i].Lines == nil {
