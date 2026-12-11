@@ -227,23 +227,20 @@ func toEnginePlan(plan models.CommissionPlan) commission.Plan {
 	return engine
 }
 
-func loadEnginePlans(ctx context.Context, workspaceID int64) ([]commission.Plan, []models.CommissionPlan, error) {
+func loadEnginePlans(ctx context.Context, workspaceID int64) ([]commission.Plan, error) {
 	plans, err := model.Query[models.CommissionPlan]().
 		WhereEq("workspace_id", workspaceID).
 		OrderBy("valid_from").
 		OrderBy("id").
 		Get(ctx)
 	if err != nil {
-		return nil, nil, err
+		return nil, err
 	}
 	enginePlans := make([]commission.Plan, len(plans))
-	byID := make(map[int64]models.CommissionPlan, len(plans))
 	for i, plan := range plans {
 		enginePlans[i] = toEnginePlan(plan)
-		byID[plan.ID] = plan
 	}
-	_ = byID
-	return enginePlans, plans, nil
+	return enginePlans, nil
 }
 
 // GroupsFromSummary extracts the persisted group subtotals from a

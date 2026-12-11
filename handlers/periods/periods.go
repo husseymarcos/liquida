@@ -368,8 +368,6 @@ func Show(r *web.Request) *web.Response {
 			repName = stmt.Rep.Name
 			repCode = stmt.Rep.Code
 		}
-		summary := stmt.SummaryJSON.V
-		_ = summary
 		statementProps[i] = statementProp{
 			ID:               stmt.ID,
 			RepID:            stmt.RepID,

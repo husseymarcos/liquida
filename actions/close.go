@@ -3,11 +3,9 @@ package actions
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"strings"
-	"time"
 
 	"go.laravel.com/date"
 	"go.laravel.com/db"
@@ -16,12 +14,6 @@ import (
 	"app/internal/commission"
 	"app/models"
 )
-
-func locUTC() *time.Location { return time.UTC }
-
-func marshalJSON(v any) ([]byte, error) { return json.Marshal(v) }
-
-func unmarshalJSON(data []byte, v any) error { return json.Unmarshal(data, v) }
 
 // ComputeGuardrails builds the live pre-close report for a period from
 // its transactions, category rules, plans and persisted statements.
@@ -32,30 +24,14 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 		Unclassified:      []UnclassifiedSubject{},
 	}
 
-	categorizer, err := loadCategorizer(ctx, period.WorkspaceID)
+	in, err := loadPeriodInputs(ctx, period)
 	if err != nil {
 		return report, err
 	}
-	txns, err := model.Query[models.Transaction]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("occurred_on").
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
-	adjs, err := model.Query[models.Adjustment]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
+	txns, adjs := in.txns, in.adjs
 
 	_, inbox, warnings, primaryMax, secondaryMax, hasPrimary, hasSecondary, unassigned :=
-		analyzeTransactions(txns, categorizer)
+		analyzeTransactions(txns, in.categorizer)
 	report.Unclassified = inbox
 	report.PrimaryMaxDate = primaryMax
 	report.SecondaryMaxDate = secondaryMax
@@ -68,16 +44,9 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	}
 	report.UnclassifiedCount = uncCount
 
-	enginePlans, _, err := loadEnginePlans(ctx, period.WorkspaceID)
+	report.MissingPlanRepIDs, err = in.missingPlanRepIDs()
 	if err != nil {
 		return report, err
-	}
-	for _, repID := range activeRepIDs(txns, adjs) {
-		if _, err := commission.ResolvePlan(enginePlans, period.YearMonth, fmt.Sprint(repID)); errors.Is(err, commission.ErrNoActivePlan) {
-			report.MissingPlanRepIDs = append(report.MissingPlanRepIDs, repID)
-		} else if err != nil {
-			return report, err
-		}
 	}
 
 	// Merge warnings in display order: unclassified, missing plan,
@@ -120,7 +89,7 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	}
 	report.HasStatements = len(statements) > 0
 	if len(statements) == 0 {
-		if len(activeRepIDs(txns, adjs)) > 0 {
+		if len(in.repIDs()) > 0 {
 			report.Stale = true
 		}
 		return report, nil
@@ -184,7 +153,7 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 			report.Stale = true
 		}
 	}
-	for _, repID := range activeRepIDs(txns, adjs) {
+	for _, repID := range in.repIDs() {
 		if !repHasStatement[repID] {
 			report.Stale = true
 		}

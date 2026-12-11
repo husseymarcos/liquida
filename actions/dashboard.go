@@ -368,7 +368,7 @@ func paceLines(lines []models.StatementLine) ([]commission.Line, int) {
 		}
 		throughDay = max(throughDay, line.OccurredOn.Day)
 		out = append(out, commission.Line{
-			OccurredOn:      line.OccurredOn.In(locUTC()),
+			OccurredOn:      line.OccurredOn.In(time.UTC),
 			GrossCents:      gross,
 			BaseCents:       line.BaseCents,
 			RateBps:         line.EffectiveRateBps,

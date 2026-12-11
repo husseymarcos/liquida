@@ -4,6 +4,7 @@ import (
 	"context"
 	"sort"
 	"strings"
+	"time"
 
 	"go.laravel.com/model"
 
@@ -327,7 +328,7 @@ func portalLines(ctx context.Context, rep models.Rep, stmt models.Statement) ([]
 			throughDay = occurred
 		}
 		engineLines = append(engineLines, commission.Line{
-			OccurredOn:      occurredOn.In(locUTC()),
+			OccurredOn:      occurredOn.In(time.UTC),
 			GrossCents:      gross,
 			CommissionCents: line.CommissionCents,
 		})
