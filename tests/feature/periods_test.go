@@ -286,9 +286,9 @@ func TestCalculatePeriodViaHTTPMovesToReviewWithBalancedStatement(t *testing.T) 
 		t.Fatalf("lines = %d, want 1", len(lines))
 	}
 	line := lines[0]
-	if line.BaseCents != 100000 || line.RateBps != 500 || line.SplitBps != 10000 || line.CommissionCents != 5000 {
+	if line.BaseCents != 100000 || line.EffectiveRateBps != 500 || line.SplitBps != 10000 || line.CommissionCents != 5000 {
 		t.Errorf("line = base %d rate %d split %d commission %d, want 100000/500/10000/5000",
-			line.BaseCents, line.RateBps, line.SplitBps, line.CommissionCents)
+			line.BaseCents, line.EffectiveRateBps, line.SplitBps, line.CommissionCents)
 	}
 	if !strings.Contains(line.Description, "Distribuidora Sur") {
 		t.Errorf("line description = %q, want client name", line.Description)
@@ -537,6 +537,13 @@ func TestCloseFreezesStatementsAndBlocksAllMutations(t *testing.T) {
 	if stmt.Status != models.StatementFinal {
 		t.Fatalf("statement status = %q, want final", stmt.Status)
 	}
+	shown := client.ActingAs(&w.fix.owner).Get(w.showURL()).AssertOK().
+		Prop[[]struct {
+		StatusLabel string `json:"status_label"`
+	}]("statements")
+	if len(shown) != 1 || shown[0].StatusLabel != models.StatementFinal.Label() {
+		t.Errorf("period screen statements = %+v, want the PDF's label %q", shown, models.StatementFinal.Label())
+	}
 	if stmt.CommissionCents != 5000 || stmt.AdjustmentsCents != 250 || stmt.NetPayoutCents != 5250 {
 		t.Fatalf("frozen statement = %d/%d/%d, want 5000/250/5250", stmt.CommissionCents, stmt.AdjustmentsCents, stmt.NetPayoutCents)
 	}
@@ -598,7 +605,7 @@ func TestCloseFreezesStatementsAndBlocksAllMutations(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if len(lines) != 1 || lines[0].CommissionCents != 5000 || lines[0].RateBps != 500 {
+	if len(lines) != 1 || lines[0].CommissionCents != 5000 || lines[0].EffectiveRateBps != 500 {
 		t.Errorf("frozen lines = %+v, want one 5000-cent line at 500 bps", lines)
 	}
 	client.AssertDatabaseCount("adjustments", 1)

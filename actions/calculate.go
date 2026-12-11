@@ -279,22 +279,22 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 				}
 				grossCents := line.GrossCents
 				lineRow := models.StatementLine{
-					WorkspaceID:     period.WorkspaceID,
-					StatementID:     stmt.ID,
-					TransactionID:   &txnID,
-					Description:     lineDescription(src, line.Category),
-					BaseCents:       line.BaseCents,
-					RateBps:         line.RateBps + line.PromoBps,
-					SplitBps:        line.SplitBps,
-					IvaAdjusted:     result.plan.IvaMode == models.IvaExcluded,
-					CommissionCents: line.CommissionCents,
-					OccurredOn:      &occurredOn,
-					ClientName:      &clientName,
-					Category:        &category,
-					PaymentMethod:   &method,
-					ExternalRef:     externalRef,
-					GrossCents:      &grossCents,
-					PromoBps:        line.PromoBps,
+					WorkspaceID:      period.WorkspaceID,
+					StatementID:      stmt.ID,
+					TransactionID:    &txnID,
+					Description:      lineDescription(src, line.Category),
+					BaseCents:        line.BaseCents,
+					EffectiveRateBps: line.RateBps + line.PromoBps,
+					SplitBps:         line.SplitBps,
+					IvaAdjusted:      result.plan.IvaMode == models.IvaExcluded,
+					CommissionCents:  line.CommissionCents,
+					OccurredOn:       &occurredOn,
+					ClientName:       &clientName,
+					Category:         &category,
+					PaymentMethod:    &method,
+					ExternalRef:      externalRef,
+					GrossCents:       &grossCents,
+					PromoBps:         line.PromoBps,
 				}
 				if err := model.Create(tx, &lineRow); err != nil {
 					return err

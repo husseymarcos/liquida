@@ -117,6 +117,7 @@ export interface StatementProp {
     net_payout_cents: number;
     iva_mode: IvaMode;
     status: string;
+    status_label: string;
     has_pdf: boolean;
     groups: SummaryGroup[];
     lines: StatementLineProp[];

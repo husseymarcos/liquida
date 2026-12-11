@@ -54,7 +54,7 @@ export default function Index({ workspace, templates }: Props) {
                         </thead>
                         <tbody>
                             {templates.map((template) => (
-                                <tr key={template.id} className="border-b border-base last:border-0 hover:bg-[#F4FBFD]">
+                                <tr key={template.id} className="border-b border-base last:border-0 hover:bg-base/60">
                                     <td className="px-5 py-3 font-medium text-fg">{template.name}</td>
                                     <td className="px-5 py-3 text-muted">{sourceKindLabel(template.source_kind)}</td>
                                     <td className="px-5 py-3 text-muted">{template.created_at?.slice(0, 10) ?? '—'}</td>

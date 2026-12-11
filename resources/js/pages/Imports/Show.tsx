@@ -82,7 +82,7 @@ export default function Show({ workspace, import: imp, templateName, transaction
                         </thead>
                         <tbody>
                             {transactions.map((txn) => (
-                                <tr key={txn.id} className="border-b border-base last:border-0 hover:bg-[#F4FBFD]">
+                                <tr key={txn.id} className="border-b border-base last:border-0 hover:bg-base/60">
                                     <td className="px-5 py-3 whitespace-nowrap tabular-nums text-muted">
                                         {txn.occurred_on}
                                     </td>

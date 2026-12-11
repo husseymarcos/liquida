@@ -6,7 +6,7 @@
 
 - `docs/PRODUCT_SPEC.md` — Product vision, target SMBs, core MVP capabilities, explicit non-goals, and phased roadmap.
 - `docs/ARCHITECTURE.md` — Data model, package layout, money/reconciliation invariants, and PR verification checklist.
-- `docs/BRAND.md` — Locked visual identity v0: Spanish-first, precision-with-dolphin-joy personality, `#5BDCF0` palette, front-facing dolphin logo direction (placeholder artwork), Inter/tabular money type. Read before any UI or PDF work.
+- `docs/BRAND.md` — Locked visual identity v0: Spanish-first, precision-with-dolphin-joy personality, `#5BDCF0` palette, front-facing dolphin logo direction (placeholder artwork), Geist/tabular money type. Read before any UI or PDF work.
 - GitHub Issues (`#1`–`#7`) — Ordered, self-contained implementation slices for Phase 1 & Phase 2.
 
 ### Domain Invariants
@@ -35,7 +35,8 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 
 ## Commands
 
-- Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`)
+- Run the app while editing: `npm run dev` (Go rebuilds on save via air, Vite hot-reloads the frontend). `go run . serve` serves stale code until restarted and needs `npm run build` for frontend changes.
+- Run tests: `go test ./...` (filter by name, e.g. `go test ./tests/feature -run Posts`). `.env.testing` points tests at in-memory SQLite, as in CI.
 - Run app commands: `laravel <command>` (e.g. `laravel route:list`, `laravel list`, `laravel migrate`), or `go run . <command>` if the `laravel` CLI is not installed
 - Vet Go: `go vet ./...`
 - Format Go: `gofmt -w .`
@@ -45,6 +46,7 @@ This is a full-stack Laravel for Go application with an Inertia + React + TypeSc
 
 ## Conventions
 
+- Reviewing a change: apply `CODING_STANDARDS.md` (judgement calls the linters cannot make).
 - Check the installed framework docs first. Never guess Laravel for Go APIs from Laravel PHP or other Go frameworks—use the `writing-laravel-go-apps` skill to locate and read the exact Markdown docs for the installed `go.laravel.com` version.
 - Check sibling files before adding new code and match the application's existing patterns. Be disciplined about creating new folders—organize cleanly by domain, keep a model's authorization policy alongside the model (or in `policies/` if the project uses one), and group small sets of events or listeners together rather than splitting every type into its own file.
 - Keep handlers lean and resource-oriented, using standard CRUD actions (`Index`, `Show`, `Create`, `Store`, `Edit`, `Update`, `Destroy`). When an operation doesn't fit those verbs, create a focused sub-resource handler package rather than adding custom verb functions to an existing resource.

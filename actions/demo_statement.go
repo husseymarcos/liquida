@@ -57,12 +57,12 @@ func DemoStatementReport() (StatementReport, error) {
 		base := sale.grossPesos * 100
 		cents := base * int64(sale.rateBps+sale.promoBps) / 10_000
 		line := models.StatementLine{
-			Description:     sale.client + " — " + sale.category,
-			BaseCents:       base,
-			RateBps:         sale.rateBps + sale.promoBps,
-			PromoBps:        sale.promoBps,
-			SplitBps:        10_000,
-			CommissionCents: cents,
+			Description:      sale.client + " — " + sale.category,
+			BaseCents:        base,
+			EffectiveRateBps: sale.rateBps + sale.promoBps,
+			PromoBps:         sale.promoBps,
+			SplitBps:         10_000,
+			CommissionCents:  cents,
 		}
 		report.Lines = append(report.Lines, StatementLineDetail{
 			Line:          line,

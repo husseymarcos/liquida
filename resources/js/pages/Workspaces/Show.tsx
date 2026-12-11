@@ -37,7 +37,7 @@ interface Props {
     dashboard: Dashboard;
 }
 
-const CATEGORY_COLORS = ['#18181b', '#5bdcf0', '#a1a1aa', '#e4e4e7'];
+const CATEGORY_COLORS = ['var(--color-fg)', 'var(--color-accent)', 'var(--color-subtle)', 'var(--color-line)'];
 
 const cardClass = 'ds-card min-w-0 p-5 sm:p-6';
 
@@ -367,7 +367,7 @@ function Donut({ slices, children }: { slices: DashboardCategory[]; children: Re
     return (
         <div className="relative mx-auto h-52 w-52">
             <svg viewBox="0 0 200 200" className="h-full w-full -rotate-90" aria-hidden="true">
-                <circle cx="100" cy="100" r={radius} fill="none" stroke="#eef2f4" strokeWidth="16" />
+                <circle cx="100" cy="100" r={radius} fill="none" stroke="var(--color-base)" strokeWidth="16" />
                 {slices.map((slice, index) => {
                     const length = Math.max((circumference * slice.share_bps) / 10_000 - gap, 0);
                     const dash = (

@@ -44,7 +44,7 @@ export default function Index({ workspace, imports }: Props) {
                         </thead>
                         <tbody>
                             {imports.map((imp) => (
-                                <tr key={imp.id} className="border-b border-base last:border-0 hover:bg-[#F4FBFD]">
+                                <tr key={imp.id} className="border-b border-base last:border-0 hover:bg-base/60">
                                     <td className="px-5 py-3">
                                         <Link
                                             href={`/workspaces/${workspace.id}/imports/${imp.id}`}

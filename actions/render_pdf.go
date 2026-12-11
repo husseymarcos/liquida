@@ -20,7 +20,7 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 		PeriodLabel:   PeriodLabelES(report.Period.YearMonth),
 		RepName:       report.Rep.Name,
 		RepCode:       report.Rep.Code,
-		StatusLabel:   statementStatusLabel(stmt.Status),
+		StatusLabel:   stmt.Status.Label(),
 		Draft:         stmt.Status != models.StatementFinal,
 		IvaLabel:      IvaModeLabel(stmt.IvaMode),
 		IvaNote:       IvaModeNote(stmt.IvaMode),
@@ -67,7 +67,7 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 			Category:   detail.Category,
 			Method:     detail.PaymentMethod,
 			Base:       FormatCents(detail.Line.BaseCents),
-			Rate:       FormatBps(detail.Line.RateBps),
+			Rate:       FormatBps(detail.Line.EffectiveRateBps),
 			Commission: FormatCents(detail.Line.CommissionCents),
 		}
 		if detail.Line.PromoBps > 0 {
@@ -135,13 +135,6 @@ func RenderCompanyPDF(ctx context.Context, workspace models.Workspace, period mo
 		doc.Sections = append(doc.Sections, sectionDoc)
 	}
 	return statementpdf.RenderCompany(doc), nil
-}
-
-func statementStatusLabel(status models.StatementStatus) string {
-	if status == models.StatementFinal {
-		return "Período cerrado"
-	}
-	return "Borrador"
 }
 
 // shortDateES renders a YYYY-MM-DD date as "9 dic" for tables.
