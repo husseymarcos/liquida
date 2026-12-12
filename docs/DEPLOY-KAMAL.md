@@ -41,6 +41,30 @@ kamal deploy   # siguientes veces
 
 Verificar: `curl https://liquida.click/up` → 200, y `kamal app containers`.
 
+## Deploy continuo
+
+`.github/workflows/deploy.yml` corre `kamal deploy` cada vez que CI pasa en un
+push a `main` (también a mano desde Actions → Deploy → Run workflow). Los
+deploys van de a uno; nunca se cancela uno a medias. El runner entra a la
+tailnet como `tag:ci` y llega a bulbasaur por `100.95.17.80`, sin abrir SSH a
+internet.
+
+Secretos del repo (Settings → Secrets and variables → Actions):
+
+| Secreto | De dónde sale |
+|---|---|
+| `GHCR_TOKEN` | El de `.env.deploy` |
+| `APP_KEY` | El de `.env.deploy` |
+| `DEPLOY_SSH_KEY` | Clave privada nueva (`ssh-keygen -t ed25519 -f liquida-ci -N ''`); la pública va a `~/.ssh/authorized_keys` de root en bulbasaur |
+| `DEPLOY_KNOWN_HOSTS` | `ssh-keyscan 100.95.17.80` corrido desde una máquina de la tailnet |
+| `TS_OAUTH_CLIENT_ID`, `TS_OAUTH_SECRET` | Cliente OAuth de Tailscale con scope `auth_keys` (writable) y tag `tag:ci` |
+
+En la política de Tailscale, `tag:ci` necesita dueño (`tagOwners`) y permiso
+para llegar a bulbasaur por el puerto 22.
+
+Crear el environment `production` en Settings → Environments permite exigir
+aprobación antes de cada deploy si algún día hace falta.
+
 ## Operación
 
 ```sh
