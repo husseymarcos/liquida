@@ -229,7 +229,7 @@ func TestRepsAreWorkspaceScoped(t *testing.T) {
 	foreign := buildAdminWorkspace(t, client)
 	rep := client.Create(factories.Rep.For("workspace", own.workspace))
 
-	client.Get(workspaceURL(own.workspace.ID, "/reps")).AssertForbidden()
+	client.Get(workspaceURL(own.workspace.ID, "/reps")).AssertRedirect("/login")
 
 	client.ActingAs(&foreign.owner).
 		Get(workspaceURL(own.workspace.ID, "/reps")).

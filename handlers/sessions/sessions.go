@@ -63,14 +63,7 @@ func Store(r *web.Request) *web.Response {
 	}
 	_ = rate.Clear(r, key)
 
-	if intended, _ := r.Session().Get("url.intended").(string); strings.TrimSpace(intended) != "" {
-		return auth.RedirectIntended("/")
-	}
-	if home := workspaces.Home(r); home != nil {
-		return home
-	}
-
-	return web.Redirect("/")
+	return workspaces.Landing(r)
 }
 
 func Destroy(r *web.Request) *web.Response {

@@ -293,7 +293,7 @@ func TestRotatingPortalTokenInvalidatesOldTokenImmediately(t *testing.T) {
 
 	client.Get(portalURL(oldToken)).AssertOK()
 
-	client.Post(rotateURL, url.Values{}).AssertForbidden()
+	client.Post(rotateURL, url.Values{}).AssertRedirect("/login")
 	client.ActingAs(&own.member).Post(rotateURL, url.Values{}).AssertForbidden()
 	client.ActingAs(&foreign.owner).Post(rotateURL, url.Values{}).AssertNotFound()
 	client.Get(portalURL(oldToken)).AssertOK()

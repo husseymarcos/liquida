@@ -1,0 +1,21 @@
+{{template "mail::layout" .}}
+
+{{define "content"}}
+<h1>¡Hola, {{.Name}}! 🐬</h1>
+<p>Gracias por crear tu cuenta en Liquida. Confirmá tu correo y empezá a cerrar tus comisiones, verificadas al centavo.</p>
+{{template "mail::button" (dict "Label" "Confirmar mi correo" "URL" .URL)}}
+{{template "mail::panel" "El enlace vence en 60 minutos. Si se te pasó, podés pedir otro desde Liquida."}}
+<p style="margin: 0;">Si no creaste una cuenta en Liquida, ignorá este mensaje.</p>
+{{end}}
+
+{{define "preheader"}}Confirmá tu correo para empezar a cerrar tus comisiones.{{end}}
+
+{{define "subcopy"}}
+{{template "mail::subcopy" (render "link" .)}}
+{{end}}
+
+{{define "link"}}Si el botón no funciona, copiá este enlace en tu navegador: {{.URL}}{{end}}
+
+{{define "footer"}}
+{{template "mail::footer" "© Liquida · Comisiones verificadas al centavo."}}
+{{end}}
