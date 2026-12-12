@@ -44,8 +44,12 @@ env:
         QUEUE_CONNECTION: database
         INERTIA_SSR: 'false'
         LOG_LEVEL: info
+        MAIL_MAILER: resend
+        MAIL_FROM_ADDRESS: no-reply@mail.liquida.click
+        MAIL_FROM_NAME: Liquida
     secret:
         - APP_KEY
+        - RESEND_API_KEY
 
 volumes:
     - 'liquida_storage:/app/storage'

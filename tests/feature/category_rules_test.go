@@ -182,7 +182,7 @@ func TestCategoryRulesAreWorkspaceScoped(t *testing.T) {
 	foreign := buildAdminWorkspace(t, client)
 	rule := client.Create(factories.CategoryRule.For("workspace", own.workspace))
 
-	client.Get(workspaceURL(own.workspace.ID, "/category-rules")).AssertForbidden()
+	client.Get(workspaceURL(own.workspace.ID, "/category-rules")).AssertRedirect("/login")
 
 	client.ActingAs(&foreign.owner).
 		Get(workspaceURL(own.workspace.ID, "/category-rules")).

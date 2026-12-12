@@ -303,7 +303,7 @@ func TestPlansAreWorkspaceScopedAndGuardedDeletes(t *testing.T) {
 		s.PlanID = &referencedPlan.ID
 	})
 
-	client.Get(workspaceURL(own.workspace.ID, "/plans")).AssertForbidden()
+	client.Get(workspaceURL(own.workspace.ID, "/plans")).AssertRedirect("/login")
 
 	client.ActingAs(&foreign.owner).
 		Get(workspaceURL(own.workspace.ID, "/plans")).

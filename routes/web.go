@@ -22,6 +22,7 @@ import (
 	"app/handlers/reps"
 	"app/handlers/sessions"
 	"app/handlers/statements"
+	"app/handlers/verification"
 	"app/handlers/welcome"
 	"app/handlers/workspaces"
 )
@@ -48,8 +49,16 @@ func Web(route *routing.Router, cfg *config.Config) {
 		route.Post("/register", registrations.Store)
 	})
 
-	signedIn := route.Middleware(auth.Authenticate{})
-	signedIn.Post("/logout", sessions.Destroy)
+	route.Middleware(auth.Authenticate{}).Group(func(route *routing.Router) {
+		route.Post("/logout", sessions.Destroy)
+		route.Get("/email/verify", verification.Notice).Name("verification.notice")
+		route.Post("/email/verification-notification", verification.Resend).
+			Middleware(middleware.ThrottlePerMinute(6).WithBucket("verification-resend"))
+		route.Get("/email/verify/{id}/{hash}", verification.Verify).Name("verification.verify").
+			Middleware(middleware.ThrottlePerMinute(6).WithBucket("verification-verify"))
+	})
+
+	signedIn := route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{})
 	signedIn.Get("/workspaces/{workspace}", workspaces.Show).Name("workspaces.show")
 
 	signedIn.Post("/workspaces/{workspace}/import-template-previews", importtemplates.Preview).
@@ -103,7 +112,7 @@ func Web(route *routing.Router, cfg *config.Config) {
 	periodWorkspace.Get("/periods/{period}/total-company.pdf", statements.TotalCompanyPDF).
 		Name("periods.total_company_pdf")
 
-	workspace := route.Prefix("/workspaces/{workspace}").Name("workspaces.")
+	workspace := signedIn.Prefix("/workspaces/{workspace}").Name("workspaces.")
 	workspace.Resource("reps", routing.Resource{
 		Index:   reps.Index,
 		Create:  reps.Create,

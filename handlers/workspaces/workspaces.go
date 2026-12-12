@@ -1,6 +1,8 @@
 package workspaces
 
 import (
+	"strings"
+
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -53,4 +55,14 @@ func Home(r *web.Request) *web.Response {
 		return nil
 	}
 	return web.RedirectRoute("workspaces.show", "workspace", membership.WorkspaceID)
+}
+
+func Landing(r *web.Request) *web.Response {
+	if intended, _ := r.Session().Get("url.intended").(string); strings.TrimSpace(intended) != "" {
+		return auth.RedirectIntended("/")
+	}
+	if home := Home(r); home != nil {
+		return home
+	}
+	return web.Redirect("/")
 }

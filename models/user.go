@@ -5,6 +5,7 @@ import (
 	"time"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/mail"
 )
 
 type User struct {
@@ -20,6 +21,10 @@ type User struct {
 	WorkspaceMemberships []WorkspaceMember `json:"workspace_memberships,omitzero" model:"has_many"`
 	Workspaces           []Workspace       `json:"workspaces,omitzero" model:"belongs_to_many,table=workspace_members,parent_column=user_id,related_column=workspace_id"`
 	Adjustments          []Adjustment      `json:"adjustments,omitzero" model:"has_many,foreign_key=created_by"`
+}
+
+func (u User) MailAddress() mail.Address {
+	return mail.Address{Name: u.Name, Email: u.Email}
 }
 
 func CurrentUser(ctx context.Context) *User {
