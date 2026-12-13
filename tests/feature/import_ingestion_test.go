@@ -233,6 +233,93 @@ func TestAttachImportRejectsClosedPeriod(t *testing.T) {
 	client.AssertDatabaseCount("transactions", 0)
 }
 
+func TestRegisterImportEnqueueFailureSurfacesImport(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+
+	boom := errors.New("queue down")
+	imp, err := actions.RegisterImport(client.Context(), w.workspace, w.template, w.period, "imports/x.csv", "ventas.csv", func(_ context.Context, _ int64) error {
+		return boom
+	})
+	if !errors.Is(err, boom) {
+		t.Fatalf("enqueue error = %v, want %v", err, boom)
+	}
+	if imp == nil {
+		t.Fatal("import = nil, want the created row returned alongside the enqueue error")
+	}
+	persisted := findImport(t, client, imp.ID)
+	if persisted.Status != models.ImportPending {
+		t.Errorf("persisted status = %q, want pending", persisted.Status)
+	}
+}
+
+func TestProcessImportRejectsCrossWorkspaceAssociations(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+
+	foreign := client.Create(factories.Workspace)
+	foreignPeriod := client.Create(factories.Period.For("workspace", foreign), func(p *models.Period) {
+		p.YearMonth = "2026-10"
+	})
+	path := "imports/x-vault.csv"
+	if err := storage.Put(client.Context(), path, []byte(latamUploadCSV)); err != nil {
+		t.Fatalf("store test file: %v", err)
+	}
+	imp := client.Create(
+		factories.Import.For("workspace", w.workspace).For("period", foreignPeriod),
+		func(m *models.Import) {
+			m.SourceKind = models.SourcePrimarySales
+			m.StoragePath = &path
+			m.TemplateID = &w.template.ID
+			m.Status = models.ImportPending
+		},
+	)
+
+	err := actions.ProcessImport(client.Context(), imp)
+	if err == nil {
+		t.Fatal("ProcessImport cross-workspace = nil error, want rejection")
+	}
+	if errors.Is(err, actions.ErrPeriodClosed) {
+		t.Errorf("error = ErrPeriodClosed, want workspace-scope rejection")
+	}
+	count, qerr := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if qerr != nil {
+		t.Fatal(qerr)
+	}
+	if count != 0 {
+		t.Errorf("transactions = %d, want 0", count)
+	}
+}
+
+func TestProcessImportJobRedeliveryAfterClosePreservesCompletedImport(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+	completed := findImport(t, client, imp.ID)
+	if completed.Status != models.ImportCompleted || completed.RowCount != 3 {
+		t.Fatalf("after first processing = %+v, want completed with 3 rows", completed)
+	}
+
+	closePeriodRow(t, client, w.period)
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+
+	updated := findImport(t, client, imp.ID)
+	if updated.Status != models.ImportCompleted || updated.RowCount != 3 {
+		t.Errorf("after redelivery = status %q rows %d, want completed/3 preserved", updated.Status, updated.RowCount)
+	}
+	count, err := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Errorf("transactions after redelivery = %d, want 3 intact", count)
+	}
+}
+
 func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
 	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})

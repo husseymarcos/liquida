@@ -123,16 +123,27 @@ func StoreWithTemplate(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	period, err := actions.PeriodForYearMonth(r, workspace.ID, strings.TrimSpace(form.YearMonth))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if period.Status == models.PeriodClosed {
+		return web.Invalid("year_month", actions.PeriodClosedMessage)
+	}
+
 	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	imp, err := actions.RegisterImportForYearMonth(r, workspace, template, form.YearMonth, storagePath, form.File.Name, jobs.EnqueueProcessImport)
-	if errors.Is(err, actions.ErrPeriodClosed) {
-		return web.Invalid("year_month", actions.PeriodClosedMessage)
-	}
+	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, form.File.Name, jobs.EnqueueProcessImport)
 	if err != nil {
+		if imp == nil {
+			_ = storage.Delete(r, storagePath)
+		}
+		if errors.Is(err, actions.ErrPeriodClosed) {
+			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		}
 		return web.Fail(err)
 	}
 

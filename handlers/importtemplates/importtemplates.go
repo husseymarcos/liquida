@@ -255,10 +255,13 @@ func Store(r *web.Request) *web.Response {
 	}
 
 	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, originalName, jobs.EnqueueProcessImport)
-	if errors.Is(err, actions.ErrPeriodClosed) {
-		return web.Invalid("year_month", actions.PeriodClosedMessage)
-	}
 	if err != nil {
+		if imp == nil && form.File != nil {
+			_ = storage.Delete(r, storagePath)
+		}
+		if errors.Is(err, actions.ErrPeriodClosed) {
+			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		}
 		return web.Fail(err)
 	}
 	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)

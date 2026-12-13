@@ -105,27 +105,31 @@ func RegisterImport(ctx context.Context, workspace models.Workspace, template mo
 	if template.WorkspaceID != workspace.ID {
 		return nil, fmt.Errorf("actions: template %d does not belong to workspace %d", template.ID, workspace.ID)
 	}
-	fresh, err := model.Find[models.Period](ctx, period.ID)
-	if err != nil {
-		return nil, fmt.Errorf("actions: period %d: %w", period.ID, err)
-	}
-	if fresh.WorkspaceID != workspace.ID {
-		return nil, fmt.Errorf("actions: period %d does not belong to workspace %d", period.ID, workspace.ID)
-	}
-	if fresh.Status == models.PeriodClosed {
-		return nil, ErrPeriodClosed
-	}
 
-	imp := models.Import{
-		WorkspaceID:      workspace.ID,
-		PeriodID:         fresh.ID,
-		TemplateID:       &template.ID,
-		SourceKind:       template.SourceKind,
-		OriginalFilename: importcsv.TruncateRunes(originalName, 250),
-		StoragePath:      &storagePath,
-		Status:           models.ImportPending,
-	}
-	if err := model.Create(ctx, &imp); err != nil {
+	var imp models.Import
+	err := db.Transaction(ctx, func(tx context.Context) error {
+		fresh, err := model.Query[models.Period]().
+			WhereEq("id", period.ID).
+			WhereEq("workspace_id", workspace.ID).
+			First(tx)
+		if err != nil {
+			return fmt.Errorf("actions: period %d: %w", period.ID, err)
+		}
+		if fresh.Status == models.PeriodClosed {
+			return ErrPeriodClosed
+		}
+		imp = models.Import{
+			WorkspaceID:      workspace.ID,
+			PeriodID:         fresh.ID,
+			TemplateID:       &template.ID,
+			SourceKind:       template.SourceKind,
+			OriginalFilename: importcsv.TruncateRunes(originalName, 250),
+			StoragePath:      &storagePath,
+			Status:           models.ImportPending,
+		}
+		return model.Create(tx, &imp)
+	})
+	if err != nil {
 		return nil, err
 	}
 	if enqueue != nil {
@@ -149,21 +153,24 @@ func RegisterImportForYearMonth(ctx context.Context, workspace models.Workspace,
 }
 
 func ProcessImport(ctx context.Context, imp models.Import) error {
-	period, err := model.Find[models.Period](ctx, imp.PeriodID)
+	period, err := model.Query[models.Period]().
+		WhereEq("id", imp.PeriodID).
+		WhereEq("workspace_id", imp.WorkspaceID).
+		First(ctx)
 	if err != nil {
 		return fmt.Errorf("actions: import %d period %d: %w", imp.ID, imp.PeriodID, err)
 	}
 	if period.Status == models.PeriodClosed {
-		if ferr := markImportFailed(ctx, &imp, PeriodClosedMessage); ferr != nil {
-			return ferr
-		}
-		return ErrPeriodClosed
+		return failClosedImport(ctx, &imp)
 	}
 
 	if imp.TemplateID == nil {
 		return markImportFailed(ctx, &imp, "la importación no tiene una plantilla asociada")
 	}
-	template, err := model.Find[models.ImportTemplate](ctx, *imp.TemplateID)
+	template, err := model.Query[models.ImportTemplate]().
+		WhereEq("id", *imp.TemplateID).
+		WhereEq("workspace_id", imp.WorkspaceID).
+		First(ctx)
 	if err != nil {
 		return err
 	}
@@ -206,7 +213,10 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 	}
 
 	err = db.Transaction(ctx, func(tx context.Context) error {
-		fresh, err := model.Find[models.Period](tx, imp.PeriodID)
+		fresh, err := model.Query[models.Period]().
+			WhereEq("id", imp.PeriodID).
+			WhereEq("workspace_id", imp.WorkspaceID).
+			First(tx)
 		if err != nil {
 			return err
 		}
@@ -240,12 +250,19 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 		return markImportCompleted(tx, &imp, result)
 	})
 	if errors.Is(err, ErrPeriodClosed) {
-		if ferr := markImportFailed(ctx, &imp, PeriodClosedMessage); ferr != nil {
-			return ferr
-		}
-		return ErrPeriodClosed
+		return failClosedImport(ctx, &imp)
 	}
 	return err
+}
+
+func failClosedImport(ctx context.Context, imp *models.Import) error {
+	if imp.Status == models.ImportCompleted {
+		return ErrPeriodClosed
+	}
+	if err := markImportFailed(ctx, imp, PeriodClosedMessage); err != nil {
+		return err
+	}
+	return ErrPeriodClosed
 }
 
 func markImportCompleted(ctx context.Context, imp *models.Import, result importcsv.Result) error {
