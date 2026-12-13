@@ -1,13 +1,7 @@
 import { Link, router } from '@inertiajs/react';
 
-import {
-    EmptyState,
-    StatusPill,
-    dangerButtonClass,
-    formatBps,
-    ghostButtonClass,
-    primaryButtonClass,
-} from '../../components/ui';
+import { EmptyState, StatusPill, dangerButtonClass, ghostButtonClass, primaryButtonClass } from '../../components/ui';
+import { formatBps } from '../../lib/format';
 import AppLayout from '../../layouts/AppLayout';
 import type { IvaMode, PlanProp, WorkspaceProp } from '../../types/domain';
 

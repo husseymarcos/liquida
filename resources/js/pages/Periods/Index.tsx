@@ -2,7 +2,7 @@ import { Link, router } from '@inertiajs/react';
 
 import { EmptyState, StatusPill, dangerButtonClass, ghostButtonClass, primaryButtonClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
-import { formatCents } from '../../types/imports';
+import { formatCents } from '../../lib/format';
 import { PERIOD_STATUS_LABELS } from '../../types/periods';
 import type { PeriodRow } from '../../types/periods';
 import type { WorkspaceProp } from '../../types/domain';

@@ -2,7 +2,8 @@ import { Link } from '@inertiajs/react';
 
 import { ImportStatusPill } from '../../components/importsUi';
 import AppLayout from '../../layouts/AppLayout';
-import { formatCents, sourceKindLabel } from '../../types/imports';
+import { formatCents } from '../../lib/format';
+import { sourceKindLabel } from '../../types/imports';
 import type { ImportRecord, TransactionRecord, WorkspaceSummary } from '../../types/imports';
 
 interface Props {

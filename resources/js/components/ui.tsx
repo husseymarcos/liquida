@@ -65,10 +65,6 @@ export function StatusPill({ tone, children }: StatusPillProps) {
     return <Badge tone={tone}>{children}</Badge>;
 }
 
-export function formatBps(bps: number): string {
-    return `${(bps / 100).toLocaleString('es-AR')}%`;
-}
-
 export function EmptyState({ title, children }: { title: string; children?: ReactNode }) {
     return (
         <div className="ds-card flex flex-col items-center gap-3 px-6 py-12 text-center">
