@@ -4,13 +4,10 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"fmt"
 	"time"
 
-	"go.laravel.com/db"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
-	"go.laravel.com/storage"
 
 	"app/actions"
 	"app/models"
@@ -37,35 +34,13 @@ func (j RenderStatementPDFJob) Handle(ctx context.Context) error {
 		return err
 	}
 
-	report, err := actions.LoadStatementReport(ctx, statement)
-	if errors.Is(err, actions.ErrStatementUnbalanced) {
-		return queue.Fail(err)
-	}
-	if err != nil {
-		return err
-	}
-
-	pdfPath := fmt.Sprintf("statements/%d/%d-%s.pdf", statement.WorkspaceID, statement.ID, report.Period.YearMonth)
-	if err := storage.Put(ctx, pdfPath, actions.RenderStatementPDFReport(report)); err != nil {
-		return err
-	}
-
-	csvBytes, err := actions.AuditCSV(report)
-	if err != nil {
+	if _, err := actions.EnsureStatementArtifacts(ctx, statement); err != nil {
 		if errors.Is(err, actions.ErrStatementUnbalanced) {
 			return queue.Fail(err)
 		}
 		return err
 	}
-	csvPath := fmt.Sprintf("statements/%d/%d-%s.csv", statement.WorkspaceID, statement.ID, report.Period.YearMonth)
-	if err := storage.Put(ctx, csvPath, csvBytes); err != nil {
-		return err
-	}
-
-	return model.Update(ctx, &statement, db.Values{
-		"pdf_path": pdfPath,
-		"csv_path": csvPath,
-	})
+	return nil
 }
 
 func (RenderStatementPDFJob) Failed(ctx context.Context, err error) error {

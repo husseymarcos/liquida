@@ -89,14 +89,6 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 	return statementpdf.RenderStatement(doc)
 }
 
-func RenderStatementPDF(ctx context.Context, statementID int64) ([]byte, StatementReport, error) {
-	report, err := LoadStatementReportByID(ctx, statementID)
-	if err != nil {
-		return nil, StatementReport{}, err
-	}
-	return RenderStatementPDFReport(report), report, nil
-}
-
 func RenderCompanyPDF(ctx context.Context, workspace models.Workspace, period models.Period) ([]byte, error) {
 	sections, err := LoadCompanySections(ctx, workspace, period)
 	if err != nil {

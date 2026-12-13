@@ -183,7 +183,13 @@ func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) 
 		}
 		for i := range statements {
 			stmt := statements[i]
-			if err := model.Update(tx, &stmt, db.Values{"status": models.StatementFinal}); err != nil {
+			// Artifacts rendered while draft embed the draft marking, so
+			// finalization drops their paths to force a final render.
+			if err := model.Update(tx, &stmt, db.Values{
+				"status":   models.StatementFinal,
+				"pdf_path": nil,
+				"csv_path": nil,
+			}); err != nil {
 				return err
 			}
 		}
