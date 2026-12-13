@@ -107,9 +107,13 @@ func engineTransaction(txn models.Transaction, category string) commission.Trans
 	if txn.PaymentMethod != nil {
 		method = *txn.PaymentMethod
 	}
+	repID := ""
+	if txn.RepID != nil {
+		repID = strconv.FormatInt(*txn.RepID, 10)
+	}
 	return commission.Transaction{
 		Ref:           transactionRef(txn),
-		RepID:         strconv.FormatInt(*txn.RepID, 10),
+		RepID:         repID,
 		ClientName:    txn.ClientName,
 		Category:      category,
 		PaymentMethod: method,
@@ -208,17 +212,17 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 	if err != nil {
 		return err
 	}
-	analysis := analyzeTransactions(in.txns, in.categorizer)
+	missingPlan, err := in.missingPlanRepIDs()
+	if err != nil {
+		return err
+	}
+	analysis := analyzeTransactions(in.txns, in.categorizer, len(missingPlan))
 	resolved := analysis.categories
 	results, err := calculateReps(in, resolved)
 	if err != nil {
 		return err
 	}
-	missingPlan, err := in.missingPlanRepIDs()
-	if err != nil {
-		return err
-	}
-	warnings := periodWarnings(analysis, len(missingPlan))
+	warnings := analysis.warnings
 
 	return db.Transaction(ctx, func(tx context.Context) error {
 		if _, err := model.Query[models.Statement]().

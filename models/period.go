@@ -31,6 +31,10 @@ type Period struct {
 	CreatedAt    time.Time                `json:"created_at"`
 	UpdatedAt    time.Time                `json:"updated_at"`
 
+	ImportsCount             *int  `json:"imports_count,omitzero" model:"count"`
+	TransactionsCount        *int  `json:"transactions_count,omitzero" model:"count"`
+	StatementsNetPayoutCents int64 `json:"statements_net_payout_cents,omitzero" model:"sum=statements.net_payout_cents"`
+
 	Workspace    *Workspace    `json:"workspace,omitzero" model:"belongs_to"`
 	Imports      []Import      `json:"imports,omitzero" model:"has_many"`
 	Transactions []Transaction `json:"transactions,omitzero" model:"has_many"`

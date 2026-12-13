@@ -13,9 +13,11 @@ var ErrReconciliationMismatch = errors.New("commission: reconciliation mismatch"
 type WarningCode string
 
 const (
-	WarningUnclassifiedItems WarningCode = "unclassified_items"
-	WarningSecondaryDateLag  WarningCode = "secondary_date_lag"
-	WarningMissingSecondary  WarningCode = "missing_secondary"
+	WarningUnclassifiedItems      WarningCode = "unclassified_items"
+	WarningSecondaryDateLag       WarningCode = "secondary_date_lag"
+	WarningMissingSecondary       WarningCode = "missing_secondary"
+	WarningMissingPlan            WarningCode = "missing_plan"
+	WarningUnassignedTransactions WarningCode = "unassigned_transactions"
 )
 
 type Warning struct {
@@ -46,6 +48,7 @@ type ReconcileInput struct {
 	NetPayoutCents   int64
 	Transactions     []Transaction
 	ExpectSecondary  bool
+	MissingPlanCount int
 }
 
 func Reconcile(input ReconcileInput) (ReconciliationReport, error) {
@@ -53,7 +56,12 @@ func Reconcile(input ReconcileInput) (ReconciliationReport, error) {
 		CommissionCents:  input.CommissionCents,
 		AdjustmentsCents: input.AdjustmentsCents,
 		NetPayoutCents:   input.NetPayoutCents,
-		Warnings:         preCloseWarnings(input),
+		Warnings: AnalyzePreClose(PreCloseInput{
+			Transactions:     input.Transactions,
+			Lines:            input.Lines,
+			MissingPlanCount: input.MissingPlanCount,
+			ExpectSecondary:  input.ExpectSecondary,
+		}).Warnings,
 	}
 	for _, line := range input.Lines {
 		report.LineTotalCents += line.CommissionCents
@@ -91,74 +99,169 @@ func ReconcileStatement(stmt Statement, transactions []Transaction, expectSecond
 	})
 }
 
-func preCloseWarnings(input ReconcileInput) []Warning {
-	var warnings []Warning
+// PreCloseInput is the period-level snapshot the pre-close analysis runs on.
+// Transactions carry resolved categories; an empty RepID means no rep is
+// assigned. When Lines are present (a calculated statement), unclassified
+// detection reads them instead of the transactions.
+type PreCloseInput struct {
+	Transactions     []Transaction
+	Lines            []Line
+	MissingPlanCount int
+	ExpectSecondary  bool
+}
 
-	unclassified := 0
-	subjects := map[string]bool{}
-	countUnclassified := func(client string) {
-		unclassified++
-		if strings.TrimSpace(client) != "" {
-			subjects[client] = true
+// UnclassifiedBucket aggregates the unclassified items sharing one subject.
+// Subject is the trimmed client name and may be empty for unnamed items.
+type UnclassifiedBucket struct {
+	Subject          string
+	TransactionCount int
+	GrossCents       int64
+	LastOccurredOn   time.Time
+	RepIDs           []string
+}
+
+// PreCloseReport is the structured result of AnalyzePreClose: warning codes,
+// counts, subjects and coverage dates without any localized copy.
+type PreCloseReport struct {
+	Warnings          []Warning
+	Unclassified      []UnclassifiedBucket
+	UnclassifiedCount int
+	UnassignedCount   int
+	PrimaryMaxDate    time.Time
+	SecondaryMaxDate  time.Time
+	HasPrimary        bool
+	HasSecondary      bool
+}
+
+// AnalyzePreClose is the single source of truth for pre-close warning
+// detection. Warning order is stable: unclassified items, missing plan,
+// unassigned transactions, then secondary coverage. Missing secondary data
+// fires when secondary data is expected or when primary sales exist without
+// any secondary data.
+func AnalyzePreClose(input PreCloseInput) PreCloseReport {
+	report := PreCloseReport{Unclassified: []UnclassifiedBucket{}}
+
+	type bucket struct {
+		subject string
+		count   int
+		gross   int64
+		last    time.Time
+		repIDs  map[string]bool
+	}
+	buckets := map[string]*bucket{}
+	addUnclassified := func(subject string, gross int64, occurredOn time.Time, repID string) {
+		subject = strings.TrimSpace(subject)
+		b, ok := buckets[subject]
+		if !ok {
+			b = &bucket{subject: subject, repIDs: map[string]bool{}}
+			buckets[subject] = b
 		}
+		b.count++
+		b.gross += gross
+		d := dateOnly(occurredOn)
+		if b.last.IsZero() || d.After(b.last) {
+			b.last = d
+		}
+		if strings.TrimSpace(repID) != "" {
+			b.repIDs[repID] = true
+		}
+		report.UnclassifiedCount++
 	}
 	if len(input.Lines) > 0 {
 		for _, line := range input.Lines {
 			if line.Unclassified {
-				countUnclassified(line.ClientName)
+				addUnclassified(line.ClientName, line.GrossCents, line.OccurredOn, line.RepID)
 			}
 		}
 	} else {
 		for _, tx := range input.Transactions {
 			if strings.EqualFold(strings.TrimSpace(tx.Category), UnclassifiedCategory) {
-				countUnclassified(tx.ClientName)
+				addUnclassified(tx.ClientName, tx.GrossCents, tx.OccurredOn, tx.RepID)
 			}
 		}
 	}
-	if unclassified > 0 {
-		names := make([]string, 0, len(subjects))
-		for name := range subjects {
-			names = append(names, name)
+	subjects := make([]string, 0, len(buckets))
+	for subject := range buckets {
+		subjects = append(subjects, subject)
+	}
+	sort.Strings(subjects)
+	for _, subject := range subjects {
+		b := buckets[subject]
+		repIDs := make([]string, 0, len(b.repIDs))
+		for id := range b.repIDs {
+			repIDs = append(repIDs, id)
 		}
-		sort.Strings(names)
-		warnings = append(warnings, Warning{
-			Code:     WarningUnclassifiedItems,
-			Message:  fmt.Sprintf("%d item(s) are still Unclassified and need tagging before close", unclassified),
-			Count:    unclassified,
-			Subjects: names,
+		sort.Strings(repIDs)
+		report.Unclassified = append(report.Unclassified, UnclassifiedBucket{
+			Subject:          b.subject,
+			TransactionCount: b.count,
+			GrossCents:       b.gross,
+			LastOccurredOn:   b.last,
+			RepIDs:           repIDs,
 		})
 	}
 
-	var primaryMax, secondaryMax time.Time
-	hasPrimary, hasSecondary := false, false
 	for _, tx := range input.Transactions {
-		txDate := time.Date(tx.OccurredOn.Year(), tx.OccurredOn.Month(), tx.OccurredOn.Day(), 0, 0, 0, 0, tx.OccurredOn.Location())
+		if strings.TrimSpace(tx.RepID) == "" {
+			report.UnassignedCount++
+		}
+		d := dateOnly(tx.OccurredOn)
 		if tx.SourceKind == SourceSecondaryTransfers {
-			hasSecondary = true
-			if secondaryMax.IsZero() || txDate.After(secondaryMax) {
-				secondaryMax = txDate
+			report.HasSecondary = true
+			if report.SecondaryMaxDate.IsZero() || d.After(report.SecondaryMaxDate) {
+				report.SecondaryMaxDate = d
 			}
 		} else {
-			hasPrimary = true
-			if primaryMax.IsZero() || txDate.After(primaryMax) {
-				primaryMax = txDate
+			report.HasPrimary = true
+			if report.PrimaryMaxDate.IsZero() || d.After(report.PrimaryMaxDate) {
+				report.PrimaryMaxDate = d
 			}
 		}
 	}
-	if input.ExpectSecondary && !hasSecondary {
-		warnings = append(warnings, Warning{
+
+	if report.UnclassifiedCount > 0 {
+		report.Warnings = append(report.Warnings, Warning{
+			Code:     WarningUnclassifiedItems,
+			Message:  fmt.Sprintf("%d item(s) are still Unclassified and need tagging before close", report.UnclassifiedCount),
+			Count:    report.UnclassifiedCount,
+			Subjects: subjects,
+		})
+	}
+	if input.MissingPlanCount > 0 {
+		report.Warnings = append(report.Warnings, Warning{
+			Code:    WarningMissingPlan,
+			Message: fmt.Sprintf("%d rep(s) have transactions but no active commission plan for this period", input.MissingPlanCount),
+			Count:   input.MissingPlanCount,
+		})
+	}
+	if report.UnassignedCount > 0 {
+		report.Warnings = append(report.Warnings, Warning{
+			Code:    WarningUnassignedTransactions,
+			Message: fmt.Sprintf("%d item(s) have no rep assigned and belong to no statement", report.UnassignedCount),
+			Count:   report.UnassignedCount,
+		})
+	}
+	if !report.HasSecondary && (input.ExpectSecondary || report.HasPrimary) {
+		report.Warnings = append(report.Warnings, Warning{
 			Code:    WarningMissingSecondary,
 			Message: "expected secondary transfer/collection data is missing for this period",
 		})
-	} else if hasPrimary && hasSecondary && secondaryMax.Before(primaryMax) {
-		lag := int(primaryMax.Sub(secondaryMax).Hours() / 24)
-		warnings = append(warnings, Warning{
+	} else if report.HasPrimary && report.HasSecondary && report.SecondaryMaxDate.Before(report.PrimaryMaxDate) {
+		lag := int(report.PrimaryMaxDate.Sub(report.SecondaryMaxDate).Hours() / 24)
+		report.Warnings = append(report.Warnings, Warning{
 			Code:             WarningSecondaryDateLag,
-			Message:          fmt.Sprintf("secondary transfers only reach %s while primary sales reach %s (%d day(s) behind)", secondaryMax.Format("2006-01-02"), primaryMax.Format("2006-01-02"), lag),
+			Message:          fmt.Sprintf("secondary transfers only reach %s while primary sales reach %s (%d day(s) behind)", report.SecondaryMaxDate.Format("2006-01-02"), report.PrimaryMaxDate.Format("2006-01-02"), lag),
 			LagDays:          lag,
-			PrimaryMaxDate:   primaryMax,
-			SecondaryMaxDate: secondaryMax,
+			PrimaryMaxDate:   report.PrimaryMaxDate,
+			SecondaryMaxDate: report.SecondaryMaxDate,
 		})
 	}
-	return warnings
+	if report.Warnings == nil {
+		report.Warnings = []Warning{}
+	}
+	return report
+}
+
+func dateOnly(t time.Time) time.Time {
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, t.Location())
 }

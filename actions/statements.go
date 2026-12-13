@@ -172,7 +172,12 @@ func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.St
 			txnByID[txn.ID] = txn
 		}
 	}
+	return lineDetails(lines, txnByID), nil
+}
 
+// lineDetails resolves frozen line detail against already-loaded
+// transactions, so callers holding a period snapshot avoid a second query.
+func lineDetails(lines []models.StatementLine, txnByID map[int64]models.Transaction) []StatementLineDetail {
 	details := make([]StatementLineDetail, len(lines))
 	for i, line := range lines {
 		var txn *models.Transaction
@@ -183,7 +188,7 @@ func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.St
 		}
 		details[i] = resolveLineDetail(line, txn)
 	}
-	return details, nil
+	return details
 }
 
 func pacingLines(details []StatementLineDetail) ([]commission.Line, int) {

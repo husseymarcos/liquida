@@ -142,21 +142,18 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 		repByID[rep.ID] = rep
 	}
 
-	statements, lines, err := periodStatements(ctx, workspace.ID, period.ID)
+	snap, err := loadPeriodSnapshot(ctx, period)
 	if err != nil {
 		return Dashboard{}, err
 	}
-	dash.Totals, dash.Reps = summarizeStatements(statements, repByID)
+	txnByID := make(map[int64]models.Transaction, len(snap.inputs.txns))
+	for _, txn := range snap.inputs.txns {
+		txnByID[txn.ID] = txn
+	}
+	lines := lineDetails(snap.lines, txnByID)
+	dash.Totals, dash.Reps = summarizeStatements(snap.statements, repByID)
 	dash.Categories = commissionByCategory(lines, dash.Totals.CommissionCents)
-
-	txnCount, err := model.Query[models.Transaction]().
-		WhereEq("workspace_id", workspace.ID).
-		WhereEq("period_id", period.ID).
-		Count(ctx)
-	if err != nil {
-		return Dashboard{}, err
-	}
-	dash.Totals.TransactionCount = txnCount
+	dash.Totals.TransactionCount = len(snap.inputs.txns)
 
 	var previousLines []StatementLineDetail
 	if previous != nil {
@@ -196,10 +193,7 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 		}
 	}
 
-	guardrails, err := ComputeGuardrails(ctx, period)
-	if err != nil {
-		return Dashboard{}, err
-	}
+	guardrails := snap.guardrails
 	dash.Checks = DashboardChecks{
 		HasStatements:     guardrails.HasStatements,
 		Balanced:          guardrails.Balanced,
@@ -364,26 +358,35 @@ func recentActivity(ctx context.Context, workspaceID int64, periods []models.Per
 		})
 	}
 
-	closes := 0
+	var closed []models.Period
 	for _, period := range periods {
-		if closes == dashboardActivity {
+		if len(closed) == dashboardActivity {
 			break
 		}
 		if period.Status != models.PeriodClosed || period.ClosedAt == nil {
 			continue
 		}
-		closes++
+		closed = append(closed, period)
+	}
+	netByPeriod := map[int64]int64{}
+	if len(closed) > 0 {
+		closedIDs := make([]int64, len(closed))
+		for i, period := range closed {
+			closedIDs[i] = period.ID
+		}
 		statements, err := model.Query[models.Statement]().
 			WhereEq("workspace_id", workspaceID).
-			WhereEq("period_id", period.ID).
+			WhereIn("period_id", closedIDs).
 			Get(ctx)
 		if err != nil {
 			return nil, err
 		}
-		var net int64
 		for _, stmt := range statements {
-			net += stmt.NetPayoutCents
+			netByPeriod[stmt.PeriodID] += stmt.NetPayoutCents
 		}
+	}
+	for _, period := range closed {
+		net := netByPeriod[period.ID]
 		activity = append(activity, DashboardActivity{
 			Kind:        "close",
 			Title:       "Cierre de " + monthNamesES[periodMonth(period.YearMonth)],

@@ -3,7 +3,6 @@ package statements
 import (
 	"bytes"
 	"fmt"
-	"time"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
@@ -17,28 +16,6 @@ import (
 	"app/jobs"
 	"app/models"
 )
-
-type periodProp struct {
-	ID        int64                  `json:"id"`
-	YearMonth string                 `json:"year_month"`
-	Status    models.PeriodStatus    `json:"status"`
-	ClosedAt  *time.Time             `json:"closed_at"`
-	Warnings  []models.PeriodWarning `json:"warnings"`
-}
-
-func toPeriodProp(period models.Period) periodProp {
-	warnings := period.WarningsJSON.V
-	if warnings == nil {
-		warnings = []models.PeriodWarning{}
-	}
-	return periodProp{
-		ID:        period.ID,
-		YearMonth: period.YearMonth,
-		Status:    period.Status,
-		ClosedAt:  period.ClosedAt,
-		Warnings:  warnings,
-	}
-}
 
 func workspacePeriodAndStatement(r *web.Request) (models.Workspace, models.Period, models.Statement, *web.Response) {
 	workspace, period, resp := shared.WorkspaceAnd[models.Period](r, "period")
@@ -125,7 +102,7 @@ func TotalCompany(r *web.Request) *web.Response {
 
 	return inertia.Render("Periods/TotalCompany", inertia.Props{
 		"workspace": shared.Prop(workspace),
-		"period":    toPeriodProp(period),
+		"period":    shared.ToPeriodProp(period),
 		"sections":  sections,
 		"canWrite":  canWrite,
 	})

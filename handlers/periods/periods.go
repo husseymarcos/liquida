@@ -15,28 +15,6 @@ import (
 	"app/models"
 )
 
-type periodProp struct {
-	ID        int64                  `json:"id"`
-	YearMonth string                 `json:"year_month"`
-	Status    models.PeriodStatus    `json:"status"`
-	ClosedAt  *time.Time             `json:"closed_at"`
-	Warnings  []models.PeriodWarning `json:"warnings"`
-}
-
-func toPeriodProp(period models.Period) periodProp {
-	warnings := period.WarningsJSON.V
-	if warnings == nil {
-		warnings = []models.PeriodWarning{}
-	}
-	return periodProp{
-		ID:        period.ID,
-		YearMonth: period.YearMonth,
-		Status:    period.Status,
-		ClosedAt:  period.ClosedAt,
-		Warnings:  warnings,
-	}
-}
-
 type importProp struct {
 	ID               int64               `json:"id"`
 	SourceKind       models.SourceKind   `json:"source_kind"`
@@ -68,6 +46,13 @@ func toImportProp(imp models.Import) importProp {
 	return prop
 }
 
+func countOrZero(n *int) int {
+	if n == nil {
+		return 0
+	}
+	return *n
+}
+
 type templateOption struct {
 	ID         int64             `json:"id"`
 	Name       string            `json:"name"`
@@ -90,6 +75,23 @@ type lineProp struct {
 	SplitBps        int    `json:"split_bps"`
 	IvaAdjusted     bool   `json:"iva_adjusted"`
 	CommissionCents int64  `json:"commission_cents"`
+}
+
+func toLineProps(lines []models.StatementLine) []lineProp {
+	props := make([]lineProp, len(lines))
+	for i, line := range lines {
+		props[i] = lineProp{
+			ID:              line.ID,
+			TransactionID:   line.TransactionID,
+			Description:     line.Description,
+			BaseCents:       line.BaseCents,
+			RateBps:         line.EffectiveRateBps,
+			SplitBps:        line.SplitBps,
+			IvaAdjusted:     line.IvaAdjusted,
+			CommissionCents: line.CommissionCents,
+		}
+	}
+	return props
 }
 
 type statementProp struct {
@@ -133,6 +135,9 @@ func Index(r *web.Request) *web.Response {
 
 	periods, err := model.Query[models.Period]().
 		WhereEq("workspace_id", workspace.ID).
+		WithCount("imports").
+		WithCount("transactions").
+		WithSum("statements", "net_payout_cents").
 		OrderByDesc("year_month").
 		OrderByDesc("id").
 		Get(r)
@@ -141,34 +146,18 @@ func Index(r *web.Request) *web.Response {
 	}
 
 	type periodRow struct {
-		Period           periodProp `json:"period"`
-		ImportCount      int        `json:"import_count"`
-		TransactionCount int        `json:"transaction_count"`
-		NetPayoutCents   int64      `json:"net_payout_cents"`
+		Period           shared.PeriodProp `json:"period"`
+		ImportCount      int               `json:"import_count"`
+		TransactionCount int               `json:"transaction_count"`
+		NetPayoutCents   int64             `json:"net_payout_cents"`
 	}
 	rows := make([]periodRow, len(periods))
 	for i, period := range periods {
-		importCount, err := model.Query[models.Import]().WhereEq("period_id", period.ID).Count(r)
-		if err != nil {
-			return web.Fail(err)
-		}
-		txnCount, err := model.Query[models.Transaction]().WhereEq("period_id", period.ID).Count(r)
-		if err != nil {
-			return web.Fail(err)
-		}
-		statements, err := model.Query[models.Statement]().WhereEq("period_id", period.ID).Get(r)
-		if err != nil {
-			return web.Fail(err)
-		}
-		var net int64
-		for _, stmt := range statements {
-			net += stmt.NetPayoutCents
-		}
 		rows[i] = periodRow{
-			Period:           toPeriodProp(period),
-			ImportCount:      importCount,
-			TransactionCount: txnCount,
-			NetPayoutCents:   net,
+			Period:           shared.ToPeriodProp(period),
+			ImportCount:      countOrZero(period.ImportsCount),
+			TransactionCount: countOrZero(period.TransactionsCount),
+			NetPayoutCents:   period.StatementsNetPayoutCents,
 		}
 	}
 
@@ -258,97 +247,31 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	imports, err := model.Query[models.Import]().
-		WhereEq("workspace_id", workspace.ID).
-		WhereEq("period_id", period.ID).
-		OrderByDesc("id").
-		Get(r)
+	ws, err := actions.LoadPeriodWorkspace(r, workspace, period)
 	if err != nil {
 		return web.Fail(err)
 	}
-	importProps := make([]importProp, len(imports))
-	for i, imp := range imports {
+
+	importProps := make([]importProp, len(ws.Imports))
+	for i, imp := range ws.Imports {
 		importProps[i] = toImportProp(imp)
 	}
 
-	templates, err := model.Query[models.ImportTemplate]().
-		WhereEq("workspace_id", workspace.ID).
-		OrderBy("name").
-		OrderBy("id").
-		Get(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	templateProps := make([]templateOption, len(templates))
-	for i, t := range templates {
+	templateProps := make([]templateOption, len(ws.Templates))
+	for i, t := range ws.Templates {
 		templateProps[i] = templateOption{ID: t.ID, Name: t.Name, SourceKind: t.SourceKind}
 	}
 
-	reps, err := model.Query[models.Rep]().
-		WhereEq("workspace_id", workspace.ID).
-		OrderBy("name").
-		OrderBy("id").
-		Get(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	repProps := make([]repOption, len(reps))
-	repNameByID := map[int64]string{}
-	repCodeByID := map[int64]string{}
-	for i, rep := range reps {
+	repProps := make([]repOption, len(ws.Reps))
+	for i, rep := range ws.Reps {
 		repProps[i] = repOption{ID: rep.ID, Code: rep.Code, Name: rep.Name, Active: rep.Active}
-		repNameByID[rep.ID] = rep.Name
-		repCodeByID[rep.ID] = rep.Code
 	}
 
-	statements, err := model.Query[models.Statement]().
-		WhereEq("workspace_id", workspace.ID).
-		WhereEq("period_id", period.ID).
-		With("rep").
-		OrderBy("rep_id").
-		OrderBy("id").
-		Get(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	var lines []models.StatementLine
-	if len(statements) > 0 {
-		ids := make([]int64, len(statements))
-		for i, stmt := range statements {
-			ids[i] = stmt.ID
-		}
-		lines, err = model.Query[models.StatementLine]().
-			WhereEq("workspace_id", workspace.ID).
-			WhereIn("statement_id", ids).
-			OrderBy("id").
-			Get(r)
-		if err != nil {
-			return web.Fail(err)
-		}
-	}
-	linesByStatement := map[int64][]lineProp{}
-	for _, line := range lines {
-		linesByStatement[line.StatementID] = append(linesByStatement[line.StatementID], lineProp{
-			ID:              line.ID,
-			TransactionID:   line.TransactionID,
-			Description:     line.Description,
-			BaseCents:       line.BaseCents,
-			RateBps:         line.EffectiveRateBps,
-			SplitBps:        line.SplitBps,
-			IvaAdjusted:     line.IvaAdjusted,
-			CommissionCents: line.CommissionCents,
-		})
-	}
-
-	statementProps := make([]statementProp, len(statements))
-	for i, stmt := range statements {
-		repName := repNameByID[stmt.RepID]
-		repCode := repCodeByID[stmt.RepID]
-		if stmt.Rep != nil {
-			repName = stmt.Rep.Name
-			repCode = stmt.Rep.Code
-		}
+	statementProps := make([]statementProp, len(ws.Statements))
+	for i, stmt := range ws.Statements {
+		rep := ws.RepByID[stmt.RepID]
+		repName := rep.Name
+		repCode := rep.Code
 		groups := stmt.SummaryJSON.V.Groups
 		if groups == nil {
 			groups = []models.SummaryGroup{}
@@ -368,43 +291,22 @@ func Show(r *web.Request) *web.Response {
 			StatusLabel:      stmt.Status.Label(),
 			HasPDF:           stmt.PdfPath != nil && *stmt.PdfPath != "",
 			Groups:           groups,
-			Lines:            linesByStatement[stmt.ID],
-		}
-		if statementProps[i].Lines == nil {
-			statementProps[i].Lines = []lineProp{}
+			Lines:            toLineProps(ws.LinesByStatement[stmt.ID]),
 		}
 	}
 
-	adjustments, err := model.Query[models.Adjustment]().
-		WhereEq("workspace_id", workspace.ID).
-		WhereEq("period_id", period.ID).
-		With("rep").
-		OrderByDesc("id").
-		Get(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	adjustmentProps := make([]adjustmentProp, len(adjustments))
-	for i, adj := range adjustments {
-		prop := adjustmentProp{
+	adjustmentProps := make([]adjustmentProp, len(ws.Adjustments))
+	for i, adj := range ws.Adjustments {
+		rep := ws.RepByID[adj.RepID]
+		adjustmentProps[i] = adjustmentProp{
 			ID:          adj.ID,
 			RepID:       adj.RepID,
-			RepName:     repNameByID[adj.RepID],
-			RepCode:     repCodeByID[adj.RepID],
+			RepName:     rep.Name,
+			RepCode:     rep.Code,
 			AmountCents: adj.AmountCents,
 			Reason:      adj.Reason,
 			CreatedAt:   adj.CreatedAt,
 		}
-		if adj.Rep != nil {
-			prop.RepName = adj.Rep.Name
-			prop.RepCode = adj.Rep.Code
-		}
-		adjustmentProps[i] = prop
-	}
-
-	guardrails, err := actions.ComputeGuardrails(r, period)
-	if err != nil {
-		return web.Fail(err)
 	}
 
 	canWrite, err := auth.Can(r, models.UpdatePeriod(&period))
@@ -414,13 +316,13 @@ func Show(r *web.Request) *web.Response {
 
 	return inertia.Render("Periods/Show", inertia.Props{
 		"workspace":   shared.Prop(workspace),
-		"period":      toPeriodProp(period),
+		"period":      shared.ToPeriodProp(period),
 		"imports":     importProps,
 		"templates":   templateProps,
 		"reps":        repProps,
 		"statements":  statementProps,
 		"adjustments": adjustmentProps,
-		"guardrails":  guardrails,
+		"guardrails":  ws.Guardrails,
 		"canWrite":    canWrite,
 	})
 }
