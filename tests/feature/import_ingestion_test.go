@@ -206,6 +206,9 @@ func TestCreateTemplateWithYearMonthRejectsClosedPeriodBeforeCreatingTemplate(t 
 
 	client.AssertDatabaseCount("import_templates", 0)
 	client.AssertDatabaseCount("imports", 0)
+	if got := storedImportFileCount(t, client, w.workspace.ID); got != 0 {
+		t.Errorf("stored upload files = %d, want 0 (rejected upload cleaned up)", got)
+	}
 }
 
 func TestAttachImportRejectsClosedPeriod(t *testing.T) {
@@ -482,5 +485,32 @@ func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {
 	}
 	if count != 0 {
 		t.Errorf("transactions = %d, want 0 in closed period", count)
+	}
+}
+
+func TestProcessImportProcessingSnapshotAfterCompletionKeepsCompleted(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+
+	staleProcessing := imp
+	staleProcessing.Status = models.ImportProcessing
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+
+	if err := actions.ProcessImport(client.Context(), staleProcessing); err != nil {
+		t.Fatalf("stale processing ProcessImport = %v, want nil (already completed)", err)
+	}
+	updated := findImport(t, client, imp.ID)
+	if updated.Status != models.ImportCompleted || updated.RowCount != 3 {
+		t.Errorf("persisted = status %q rows %d, want completed/3", updated.Status, updated.RowCount)
+	}
+	count, err := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Errorf("transactions = %d, want 3 intact", count)
 	}
 }

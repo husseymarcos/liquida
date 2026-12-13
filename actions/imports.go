@@ -228,6 +228,16 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 	}
 
 	err = db.Transaction(ctx, func(tx context.Context) error {
+		freshImport, err := model.Query[models.Import]().
+			WhereEq("id", imp.ID).
+			WhereEq("workspace_id", imp.WorkspaceID).
+			First(tx)
+		if err != nil {
+			return err
+		}
+		if freshImport.Status == models.ImportCompleted {
+			return errImportAlreadyCompleted
+		}
 		fresh, err := model.Query[models.Period]().
 			WhereEq("id", imp.PeriodID).
 			WhereEq("workspace_id", imp.WorkspaceID).
@@ -264,11 +274,16 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 		}
 		return markImportCompleted(tx, &imp, result)
 	})
+	if errors.Is(err, errImportAlreadyCompleted) {
+		return nil
+	}
 	if errors.Is(err, ErrPeriodClosed) {
 		return failClosedImport(ctx, &imp)
 	}
 	return err
 }
+
+var errImportAlreadyCompleted = errors.New("actions: import already completed")
 
 func failClosedImport(ctx context.Context, imp *models.Import) error {
 	if imp.Status == models.ImportCompleted {
