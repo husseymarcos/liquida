@@ -45,14 +45,6 @@ type StatementReport struct {
 	Previous        *PreviousStatement
 }
 
-func LoadStatementReportByID(ctx context.Context, statementID int64) (StatementReport, error) {
-	statement, err := model.Find[models.Statement](ctx, statementID)
-	if err != nil {
-		return StatementReport{}, err
-	}
-	return LoadStatementReport(ctx, statement)
-}
-
 func LoadStatementReport(ctx context.Context, statement models.Statement) (StatementReport, error) {
 	report := StatementReport{Statement: statement}
 

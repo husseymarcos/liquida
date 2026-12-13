@@ -2,9 +2,7 @@ package statements
 
 import (
 	"bytes"
-	"errors"
 	"fmt"
-	"strings"
 	"time"
 
 	"go.laravel.com/auth"
@@ -58,7 +56,7 @@ func workspacePeriodAndStatement(r *web.Request) (models.Workspace, models.Perio
 }
 
 func AuditCSV(r *web.Request) *web.Response {
-	_, period, statement, resp := workspacePeriodAndStatement(r)
+	_, _, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
 		return resp
 	}
@@ -66,17 +64,11 @@ func AuditCSV(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	report, err := actions.LoadStatementReport(r, statement)
+	artifact, err := actions.StatementAuditCSV(r, statement)
 	if err != nil {
 		return web.Fail(err)
 	}
-	data, err := actions.AuditCSV(report)
-	if err != nil {
-		return web.Fail(err)
-	}
-
-	name := fmt.Sprintf("auditoria-%s.csv", shared.FileStem(report.Rep.Code, period.YearMonth))
-	return web.Attachment(name, bytes.NewReader(data))
+	return web.DiskDownload(storage.From(r), artifact.Path, artifact.Filename)
 }
 
 func RenderPDF(r *web.Request) *web.Response {
@@ -97,7 +89,7 @@ func RenderPDF(r *web.Request) *web.Response {
 }
 
 func ShowPDF(r *web.Request) *web.Response {
-	_, period, statement, resp := workspacePeriodAndStatement(r)
+	_, _, statement, resp := workspacePeriodAndStatement(r)
 	if resp != nil {
 		return resp
 	}
@@ -105,41 +97,11 @@ func ShowPDF(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if statement.PdfPath == nil || strings.TrimSpace(*statement.PdfPath) == "" {
-		if err := queue.DispatchSync(r, jobs.RenderStatementPDFJob{StatementID: statement.ID}); err != nil {
-			return web.Fail(err)
-		}
-		fresh, err := model.Find[models.Statement](r, statement.ID)
-		if err != nil {
-			return web.Fail(err)
-		}
-		statement = fresh
-	} else {
-		exists, err := storage.Exists(r, *statement.PdfPath)
-		if err != nil {
-			return web.Fail(err)
-		}
-		if !exists {
-			if err := queue.DispatchSync(r, jobs.RenderStatementPDFJob{StatementID: statement.ID}); err != nil {
-				return web.Fail(err)
-			}
-			fresh, err := model.Find[models.Statement](r, statement.ID)
-			if err != nil {
-				return web.Fail(err)
-			}
-			statement = fresh
-		}
-	}
-	if statement.PdfPath == nil || strings.TrimSpace(*statement.PdfPath) == "" {
-		return web.Fail(errors.New("statements: PDF render did not produce a file"))
-	}
-
-	rep, err := model.Find[models.Rep](r, statement.RepID)
+	artifact, err := actions.StatementPDF(r, statement)
 	if err != nil {
 		return web.Fail(err)
 	}
-	name := fmt.Sprintf("liquidacion-%s.pdf", shared.FileStem(rep.Code, period.YearMonth))
-	return web.DiskDownload(storage.From(r), *statement.PdfPath, name)
+	return web.DiskDownload(storage.From(r), artifact.Path, artifact.Filename)
 }
 
 func TotalCompany(r *web.Request) *web.Response {

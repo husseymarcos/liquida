@@ -1,10 +1,8 @@
 package portal
 
 import (
-	"bytes"
 	"fmt"
 	"net/http"
-	"strings"
 
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -13,7 +11,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/shared"
 	"app/models"
 )
 
@@ -162,17 +159,11 @@ func AuditCSV(r *web.Request) *web.Response {
 		return resp
 	}
 
-	report, err := actions.LoadStatementReport(r, stmt)
+	artifact, err := actions.StatementAuditCSV(r, stmt)
 	if err != nil {
 		return noStore(web.Fail(err))
 	}
-	data, err := actions.AuditCSV(report)
-	if err != nil {
-		return noStore(web.Fail(err))
-	}
-
-	name := fmt.Sprintf("auditoria-%s.csv", shared.FileStem(report.Rep.Code, report.Period.YearMonth))
-	return noStore(web.Attachment(name, bytes.NewReader(data)))
+	return noStore(web.DiskDownload(storage.From(r), artifact.Path, artifact.Filename))
 }
 
 func ShowPDF(r *web.Request) *web.Response {
@@ -185,23 +176,9 @@ func ShowPDF(r *web.Request) *web.Response {
 		return resp
 	}
 
-	report, err := actions.LoadStatementReport(r, stmt)
+	artifact, err := actions.StatementPDF(r, stmt)
 	if err != nil {
 		return noStore(web.Fail(err))
 	}
-
-	name := fmt.Sprintf("liquidacion-%s.pdf", shared.FileStem(report.Rep.Code, report.Period.YearMonth))
-
-	if stmt.PdfPath != nil && strings.TrimSpace(*stmt.PdfPath) != "" {
-		exists, err := storage.Exists(r, *stmt.PdfPath)
-		if err != nil {
-			return noStore(web.Fail(err))
-		}
-		if exists {
-			return noStore(web.DiskDownload(storage.From(r), *stmt.PdfPath, name))
-		}
-	}
-
-	data := actions.RenderStatementPDFReport(report)
-	return noStore(web.Attachment(name, bytes.NewReader(data)))
+	return noStore(web.DiskDownload(storage.From(r), artifact.Path, artifact.Filename))
 }
