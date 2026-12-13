@@ -14,8 +14,6 @@ import (
 	"app/models"
 )
 
-const closedMessage = "Este período ya está cerrado y no se puede modificar."
-
 type StoreAdjustmentForm struct {
 	RepID       int64  `json:"rep_id"`
 	AmountCents int64  `json:"amount_cents"`
@@ -48,8 +46,8 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+		return resp
 	}
 	if form.AmountCents == 0 {
 		return web.Invalid("amount_cents", "El monto no puede ser cero.")
@@ -106,8 +104,8 @@ func Destroy(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.DeleteAdjustment(&adj)); err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+		return resp
 	}
 
 	if err := model.Delete(r, &adj); err != nil {

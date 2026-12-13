@@ -18,6 +18,15 @@ import (
 
 var ErrPeriodClosed = errors.New("actions: period is closed")
 
+const PeriodClosedMessage = "Este período ya está cerrado y no se puede modificar."
+
+func RequireOpenPeriod(period models.Period) error {
+	if period.Status == models.PeriodClosed {
+		return ErrPeriodClosed
+	}
+	return nil
+}
+
 var ErrCloseBlocked = errors.New("actions: period close blocked")
 
 type CloseBlockedError struct {

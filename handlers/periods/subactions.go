@@ -3,8 +3,6 @@ package periods
 import (
 	"errors"
 	"fmt"
-	"regexp"
-	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
@@ -30,8 +28,8 @@ func Calculate(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UpdatePeriod(&period)); err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+		return resp
 	}
 
 	if _, err := queue.Dispatch(r, jobs.CalculatePeriodJob{PeriodID: period.ID}); err != nil {
@@ -50,13 +48,13 @@ func Close(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.UpdatePeriod(&period)); err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+		return resp
 	}
 
 	_, err := actions.ClosePeriod(r, period)
-	if errors.Is(err, actions.ErrPeriodClosed) {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.InvalidIfPeriodClosed(err, "period"); resp != nil {
+		return resp
 	}
 	var blocked *actions.CloseBlockedError
 	if errors.As(err, &blocked) {
@@ -95,8 +93,8 @@ func AttachImport(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+		return resp
 	}
 
 	template, err := model.Query[models.ImportTemplate]().
@@ -120,8 +118,8 @@ func AttachImport(r *web.Request) *web.Response {
 		if imp == nil {
 			_ = storage.Delete(r, storagePath)
 		}
-		if errors.Is(err, actions.ErrPeriodClosed) {
-			return web.Invalid("period", closedMessage)
+		if resp := shared.InvalidIfPeriodClosed(err, "period"); resp != nil {
+			return resp
 		}
 		return web.Fail(err)
 	}
@@ -167,42 +165,17 @@ func TagUnclassified(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
+	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+		return resp
 	}
 
-	pattern := strings.TrimSpace(form.Pattern)
-	categoryName := strings.TrimSpace(form.CategoryName)
-	if strings.EqualFold(categoryName, "Unclassified") {
-		return web.Invalid("category_name", "La categoría no puede ser «Unclassified».")
-	}
-	if form.MatchType == models.MatchRegex {
-		if _, err := regexp.Compile(pattern); err != nil {
-			return web.Invalid("pattern", fmt.Sprintf("La expresión regular no es válida: %v.", err))
-		}
-	}
-
-	duplicate, err := model.Query[models.CategoryRule]().
-		WhereEq("workspace_id", workspace.ID).
-		WhereEq("match_type", form.MatchType).
-		WhereEq("pattern", pattern).
-		Exists(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if duplicate {
-		return web.Invalid("pattern", "Ya existe una regla para este cliente. Recalculá el período para ver su efecto.")
-	}
-
-	ruleRow := models.CategoryRule{
-		WorkspaceID:  workspace.ID,
+	if _, err := actions.CreateCategoryRule(r, workspace.ID, actions.CategoryRuleInput{
 		MatchType:    form.MatchType,
-		Pattern:      pattern,
-		CategoryName: categoryName,
+		Pattern:      form.Pattern,
+		CategoryName: form.CategoryName,
 		Priority:     form.Priority,
-	}
-	if err := model.Create(r, &ruleRow); err != nil {
-		return web.Fail(err)
+	}); err != nil {
+		return shared.CategoryRuleInvalid(err)
 	}
 
 	inertia.Flash(r, "toast", "Regla creada. Recalculá el período para aplicar la nueva categoría.")

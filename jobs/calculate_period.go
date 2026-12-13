@@ -34,7 +34,7 @@ func (j CalculatePeriodJob) Handle(ctx context.Context) error {
 	case err != nil:
 		return err
 	}
-	if period.Status == models.PeriodClosed {
+	if actions.RequireOpenPeriod(period) != nil {
 		return nil
 	}
 	if err := actions.CalculatePeriod(ctx, period); errors.Is(err, actions.ErrPeriodClosed) {
@@ -47,7 +47,7 @@ func (j CalculatePeriodJob) Handle(ctx context.Context) error {
 
 func (j CalculatePeriodJob) Failed(ctx context.Context, err error) error {
 	period, findErr := model.Find[models.Period](ctx, j.PeriodID)
-	if findErr != nil || period.Status == models.PeriodClosed {
+	if findErr != nil || actions.RequireOpenPeriod(period) != nil {
 		return findErr
 	}
 	warnings := append([]models.PeriodWarning{}, period.WarningsJSON.V...)

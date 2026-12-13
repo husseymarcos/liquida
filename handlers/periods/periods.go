@@ -122,8 +122,6 @@ type adjustmentProp struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-const closedMessage = actions.PeriodClosedMessage
-
 func Index(r *web.Request) *web.Response {
 	workspace, err := shared.Workspace(r)
 	if err != nil {
@@ -335,8 +333,8 @@ func Destroy(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.DeletePeriod(&period)); err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Fail(auth.Deny(closedMessage))
+	if actions.RequireOpenPeriod(period) != nil {
+		return shared.DenyPeriodClosed()
 	}
 
 	hasImports, err := model.Query[models.Import]().WhereEq("period_id", period.ID).Exists(r)
