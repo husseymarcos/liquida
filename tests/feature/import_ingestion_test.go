@@ -1,0 +1,256 @@
+package feature_test
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"net/url"
+	"strings"
+	"testing"
+
+	"go.laravel.com/db"
+	"go.laravel.com/laraveltest"
+	"go.laravel.com/model"
+	"go.laravel.com/storage"
+	"go.laravel.com/webtest"
+
+	"app/actions"
+	"app/database/factories"
+	"app/jobs"
+	"app/models"
+	"app/tests"
+)
+
+func closePeriodRow(t *testing.T, client *laraveltest.Client, period models.Period) {
+	t.Helper()
+	if err := model.Update(client.Context(), &period, db.Values{"status": models.PeriodClosed}); err != nil {
+		t.Fatalf("close period: %v", err)
+	}
+}
+
+func TestRegisterImportRejectsClosedPeriodAndDoesNotEnqueue(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	closePeriodRow(t, client, w.period)
+
+	var enqueued []int64
+	enqueue := func(_ context.Context, importID int64) error {
+		enqueued = append(enqueued, importID)
+		return nil
+	}
+	_, err := actions.RegisterImport(client.Context(), w.workspace, w.template, w.period, "imports/x.csv", "ventas.csv", enqueue)
+	if !errors.Is(err, actions.ErrPeriodClosed) {
+		t.Fatalf("RegisterImport closed error = %v, want ErrPeriodClosed", err)
+	}
+	if len(enqueued) != 0 {
+		t.Errorf("enqueued = %v, want none for closed period", enqueued)
+	}
+	client.AssertDatabaseCount("imports", 0)
+}
+
+func TestRegisterImportForYearMonthCreatesDraftPeriodAndEnqueues(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+
+	var enqueued []int64
+	enqueue := func(_ context.Context, importID int64) error {
+		enqueued = append(enqueued, importID)
+		return nil
+	}
+	imp, err := actions.RegisterImportForYearMonth(client.Context(), w.workspace, w.template, "2026-12", "imports/x.csv", "ventas.csv", enqueue)
+	if err != nil {
+		t.Fatalf("RegisterImportForYearMonth: %v", err)
+	}
+	if imp.Status != models.ImportPending {
+		t.Errorf("import status = %q, want pending", imp.Status)
+	}
+	if len(enqueued) != 1 || enqueued[0] != imp.ID {
+		t.Errorf("enqueued = %v, want [%d]", enqueued, imp.ID)
+	}
+	client.AssertDatabaseHas("periods", db.Values{
+		"workspace_id": w.workspace.ID,
+		"year_month":   "2026-12",
+		"status":       "draft",
+	})
+
+	if _, err := actions.RegisterImportForYearMonth(client.Context(), w.workspace, w.template, "2026-13", "imports/x.csv", "ventas.csv", enqueue); err == nil {
+		t.Error("RegisterImportForYearMonth with bad month = nil error, want validation error")
+	}
+}
+
+func TestProcessImportRejectsClosedPeriodDirectly(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+	closePeriodRow(t, client, w.period)
+
+	err := actions.ProcessImport(client.Context(), imp)
+	if !errors.Is(err, actions.ErrPeriodClosed) {
+		t.Fatalf("ProcessImport closed error = %v, want ErrPeriodClosed", err)
+	}
+	updated := findImport(t, client, imp.ID)
+	if updated.Status != models.ImportFailed {
+		t.Fatalf("status = %q, want failed", updated.Status)
+	}
+	if updated.ErrorMessage == nil || !strings.Contains(*updated.ErrorMessage, "cerrado") {
+		t.Errorf("error_message = %v, want closed-period message", updated.ErrorMessage)
+	}
+	count, qerr := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if qerr != nil {
+		t.Fatal(qerr)
+	}
+	if count != 0 {
+		t.Errorf("transactions = %d, want 0 in closed period", count)
+	}
+}
+
+func TestValidatePreviewPathOwnership(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildImportWorld(t, client)
+	ctx := client.Context()
+
+	ownPath := actions.PreviewPrefix(w.workspace.ID) + "preview.csv"
+	if err := storage.Put(ctx, ownPath, []byte(latamUploadCSV)); err != nil {
+		t.Fatalf("store preview: %v", err)
+	}
+	if err := actions.ValidatePreviewPath(ctx, w.workspace.ID, ownPath); err != nil {
+		t.Errorf("own preview path: %v, want nil", err)
+	}
+	foreignPath := actions.PreviewPrefix(w.foreign.ID) + "preview.csv"
+	if err := actions.ValidatePreviewPath(ctx, w.workspace.ID, foreignPath); !errors.Is(err, actions.ErrPreviewPathForbidden) {
+		t.Errorf("foreign preview path error = %v, want ErrPreviewPathForbidden", err)
+	}
+	missingPath := actions.PreviewPrefix(w.workspace.ID) + "gone.csv"
+	if err := actions.ValidatePreviewPath(ctx, w.workspace.ID, missingPath); !errors.Is(err, actions.ErrPreviewNotFound) {
+		t.Errorf("missing preview path error = %v, want ErrPreviewNotFound", err)
+	}
+}
+
+func TestParseMappingAndFiltersJSONDirectly(t *testing.T) {
+	if _, err := actions.ParseMappingJSON(""); err == nil {
+		t.Error("empty mapping = nil error, want error")
+	}
+	if _, err := actions.ParseMappingJSON(`{"date":"Fecha"}`); err == nil {
+		t.Error("incomplete mapping = nil error, want error")
+	}
+	if _, err := actions.ParseMappingJSON(latamMappingJSON()); err != nil {
+		t.Errorf("valid mapping: %v, want nil", err)
+	}
+	if _, err := actions.ParseFiltersJSON(""); err != nil {
+		t.Errorf("empty filters: %v, want nil", err)
+	}
+	if _, err := actions.ParseFiltersJSON(`{"exclude":[{"field":"nope","operator":"eq","value":"x"}]}`); err == nil {
+		t.Error("unknown filter field = nil error, want error")
+	}
+	if err := actions.ValidateYearMonth("2026-13"); err == nil {
+		t.Error("bad year-month = nil error, want error")
+	}
+	if err := actions.ValidateYearMonth("2026-10"); err != nil {
+		t.Errorf("valid year-month: %v, want nil", err)
+	}
+}
+
+func TestStoreWithTemplateRejectsClosedPeriod(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildImportWorld(t, client)
+
+	template := client.Create(
+		factories.ImportTemplate.For("workspace", w.workspace),
+		func(m *models.ImportTemplate) {
+			m.Name = "Ventas POS"
+			m.SourceKind = models.SourcePrimarySales
+			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
+			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+		},
+	)
+	period := client.Create(factories.Period.For("workspace", w.workspace), func(p *models.Period) {
+		p.YearMonth = "2026-10"
+		p.Status = models.PeriodClosed
+	})
+	_ = period
+
+	client.ActingAs(&w.owner).Upload(
+		fmt.Sprintf("/workspaces/%d/import-templates/%d/imports", w.workspace.ID, template.ID),
+		url.Values{"year_month": {"2026-10"}},
+		webtest.File{Field: "file", Name: "ventas.csv", Content: []byte(latamUploadCSV)},
+	).AssertInvalid("year_month")
+
+	client.AssertDatabaseCount("imports", 0)
+	client.AssertDatabaseCount("transactions", 0)
+}
+
+func TestCreateTemplateWithYearMonthRejectsClosedPeriodBeforeCreatingTemplate(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildImportWorld(t, client)
+
+	client.Create(factories.Period.For("workspace", w.workspace), func(p *models.Period) {
+		p.YearMonth = "2026-10"
+		p.Status = models.PeriodClosed
+	})
+
+	client.ActingAs(&w.owner).Upload(
+		fmt.Sprintf("/workspaces/%d/import-templates", w.workspace.ID),
+		url.Values{
+			"name":              {"Ventas POS"},
+			"source_kind":       {"primary_sales"},
+			"column_map_json":   {latamMappingJSON()},
+			"filter_rules_json": {`{"exclude":[]}`},
+			"year_month":        {"2026-10"},
+		},
+		webtest.File{Field: "file", Name: "ventas.csv", Content: []byte(latamUploadCSV)},
+	).AssertInvalid("year_month")
+
+	client.AssertDatabaseCount("import_templates", 0)
+	client.AssertDatabaseCount("imports", 0)
+}
+
+func TestAttachImportRejectsClosedPeriod(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildImportWorld(t, client)
+
+	template := client.Create(
+		factories.ImportTemplate.For("workspace", w.workspace),
+		func(m *models.ImportTemplate) {
+			m.Name = "Ventas POS"
+			m.SourceKind = models.SourcePrimarySales
+			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
+			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+		},
+	)
+	period := client.Create(factories.Period.For("workspace", w.workspace), func(p *models.Period) {
+		p.YearMonth = "2026-10"
+		p.Status = models.PeriodClosed
+	})
+
+	client.ActingAs(&w.owner).Upload(
+		fmt.Sprintf("/workspaces/%d/periods/%d/imports", w.workspace.ID, period.ID),
+		url.Values{"template_id": {fmt.Sprintf("%d", template.ID)}},
+		webtest.File{Field: "file", Name: "ventas.csv", Content: []byte(latamUploadCSV)},
+	).AssertInvalid("period")
+
+	client.AssertDatabaseCount("imports", 0)
+	client.AssertDatabaseCount("transactions", 0)
+}
+
+func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+	closePeriodRow(t, client, w.period)
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+
+	updated := findImport(t, client, imp.ID)
+	if updated.Status != models.ImportFailed {
+		t.Fatalf("status = %q, want failed in closed period", updated.Status)
+	}
+	count, err := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 0 {
+		t.Errorf("transactions = %d, want 0 in closed period", count)
+	}
+}

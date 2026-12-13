@@ -120,7 +120,7 @@ type adjustmentProp struct {
 	CreatedAt   time.Time `json:"created_at"`
 }
 
-const closedMessage = "Este período ya está cerrado y no se puede modificar."
+const closedMessage = actions.PeriodClosedMessage
 
 func Index(r *web.Request) *web.Response {
 	workspace, err := shared.Workspace(r)

@@ -16,7 +16,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/importshared"
 	"app/handlers/shared"
 	"app/jobs"
 	"app/models"
@@ -95,9 +94,6 @@ func AttachImport(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("period", closedMessage)
-	}
 
 	template, err := model.Query[models.ImportTemplate]().
 		WhereEq("id", form.TemplateID).
@@ -112,9 +108,12 @@ func AttachImport(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	imp, resp := importshared.CreateImport(r, &workspace, &template, period.ID, storagePath, form.File.Name)
-	if resp != nil {
-		return resp
+	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, form.File.Name, jobs.EnqueueProcessImport)
+	if errors.Is(err, actions.ErrPeriodClosed) {
+		return web.Invalid("period", closedMessage)
+	}
+	if err != nil {
+		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)
