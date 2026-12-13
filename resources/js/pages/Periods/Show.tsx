@@ -15,8 +15,8 @@ import {
 } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { WorkspaceProp } from '../../types/domain';
-import { formatBps } from '../../components/ui';
-import { formatCents, sourceKindLabel } from '../../types/imports';
+import { formatBps, formatCents } from '../../lib/format';
+import { sourceKindLabel } from '../../types/imports';
 import { PERIOD_STATUS_LABELS, parsePesosToCents } from '../../types/periods';
 import type {
     AdjustmentProp,

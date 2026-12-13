@@ -51,10 +51,10 @@ func Pace(input PaceInput) (PaceResult, error) {
 	}
 	result.ProjectedGrossCents = projectMonthEnd(result.CurrentGrossCents, daysInMonth, input.ThroughDay)
 	result.ProjectedCommissionCents = projectMonthEnd(result.CurrentCommissionCents, daysInMonth, input.ThroughDay)
-	if change, ok := changeBps(result.CurrentGrossCents, result.PreviousGrossCents); ok {
+	if change, ok := ChangeBps(result.CurrentGrossCents, result.PreviousGrossCents); ok {
 		result.GrossChangeBps = &change
 	}
-	if change, ok := changeBps(result.CurrentCommissionCents, result.PreviousCommissionCents); ok {
+	if change, ok := ChangeBps(result.CurrentCommissionCents, result.PreviousCommissionCents); ok {
 		result.CommissionChangeBps = &change
 	}
 	return result, nil

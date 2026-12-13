@@ -69,7 +69,10 @@ func projectMonthEnd(amountCents int64, daysInMonth, throughDay int) int64 {
 	return roundDiv(product, int64(throughDay))
 }
 
-func changeBps(current, previous int64) (int64, bool) {
+// ChangeBps returns the change from previous to current in basis points,
+// rounded half away from zero. It reports false when previous is zero,
+// because a change relative to zero is undefined.
+func ChangeBps(current, previous int64) (int64, bool) {
 	if previous == 0 {
 		return 0, false
 	}
@@ -77,6 +80,18 @@ func changeBps(current, previous int64) (int64, bool) {
 	diff.Sub(diff, big.NewInt(previous))
 	diff.Mul(diff, big.NewInt(bpsDenominator))
 	return roundDiv(diff, previous), true
+}
+
+// ShareBps returns part as a share of total in basis points, rounded half
+// away from zero. It returns 0 when part or total is not positive: a share
+// of a non-positive total, or a non-positive part, has no dashboard meaning.
+func ShareBps(part, total int64) int64 {
+	if total <= 0 || part <= 0 {
+		return 0
+	}
+	product := big.NewInt(part)
+	product.Mul(product, big.NewInt(bpsDenominator))
+	return roundDiv(product, total)
 }
 
 func parseYearMonth(yearMonth string) (year, month int, err error) {

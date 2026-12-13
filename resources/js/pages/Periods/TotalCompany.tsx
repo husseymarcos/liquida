@@ -3,7 +3,7 @@ import { Link } from '@inertiajs/react';
 import { EmptyState, ghostButtonClass, primaryButtonClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { WorkspaceProp } from '../../types/domain';
-import { formatCents } from '../../types/imports';
+import { formatCents } from '../../lib/format';
 import { PERIOD_STATUS_LABELS } from '../../types/periods';
 import type { CompanySection, PeriodProp } from '../../types/periods';
 

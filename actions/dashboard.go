@@ -168,14 +168,12 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 			commissionCents += stmt.CommissionCents
 			grossCents += stmt.GrossVolumeCents
 		}
-		if grossCents != 0 {
-			change := changeBps(dash.Totals.GrossCents, grossCents)
+		if change, ok := commission.ChangeBps(dash.Totals.GrossCents, grossCents); ok {
 			dash.Totals.GrossChangeBps = &change
 		}
 		dash.Totals.PreviousLabel = &label
 		dash.Totals.PreviousCommissionCents = &commissionCents
-		if commissionCents != 0 {
-			change := changeBps(dash.Totals.CommissionCents, commissionCents)
+		if change, ok := commission.ChangeBps(dash.Totals.CommissionCents, commissionCents); ok {
 			dash.Totals.CommissionChangeBps = &change
 		}
 	}
@@ -264,7 +262,7 @@ func summarizeStatements(statements []models.Statement, repByID map[int64]models
 	}
 	totals.RepCount = len(statements)
 	for i := range reps {
-		reps[i].ShareBps = shareBps(reps[i].NetPayoutCents, totals.NetPayoutCents)
+		reps[i].ShareBps = commission.ShareBps(reps[i].NetPayoutCents, totals.NetPayoutCents)
 	}
 	sort.SliceStable(reps, func(i, j int) bool { return reps[i].NetPayoutCents > reps[j].NetPayoutCents })
 	return totals, reps
@@ -287,7 +285,7 @@ func commissionByCategory(lines []StatementLineDetail, totalCents int64) []Dashb
 		if strings.EqualFold(name, commission.UnclassifiedCategory) {
 			name = "Sin rubro"
 		}
-		categories = append(categories, DashboardCategory{Name: name, CommissionCents: cents, ShareBps: shareBps(cents, totalCents)})
+		categories = append(categories, DashboardCategory{Name: name, CommissionCents: cents, ShareBps: commission.ShareBps(cents, totalCents)})
 	}
 	sort.Slice(categories, func(i, j int) bool {
 		if categories[i].CommissionCents != categories[j].CommissionCents {
@@ -296,13 +294,6 @@ func commissionByCategory(lines []StatementLineDetail, totalCents int64) []Dashb
 		return categories[i].Name < categories[j].Name
 	})
 	return categories
-}
-
-func shareBps(part, total int64) int64 {
-	if total <= 0 || part <= 0 {
-		return 0
-	}
-	return (part*10_000*2 + total) / (total * 2)
 }
 
 func dashboardPacing(period models.Period, lines []StatementLineDetail, previous *models.Period, previousLines []StatementLineDetail) (*DashboardPacing, *int64, error) {

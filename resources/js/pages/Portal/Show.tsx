@@ -3,8 +3,8 @@ import { Head } from '@inertiajs/react';
 import dolphinWave from '../../../images/dolphin-wave.webp';
 import liquidaIcon from '../../../images/liquida-icon.webp';
 import { EmptyState, StatusPill, secondaryButtonClass } from '../../components/ui';
+import { formatChangeBps, formatCents } from '../../lib/format';
 import type { IvaMode } from '../../types/domain';
-import { formatCents } from '../../types/imports';
 
 interface PortalGroup {
     category: string;
@@ -92,14 +92,6 @@ function monthLabel(yearMonth: string): string {
     const [year, month] = yearMonth.split('-');
     const name = MONTHS_ES[Number(month)];
     return name ? `${name} de ${year}` : yearMonth;
-}
-
-function formatChangeBps(bps: number | null): string {
-    if (bps === null) {
-        return '—';
-    }
-    const value = `${(bps / 100).toLocaleString('es-AR')}%`;
-    return bps > 0 ? `+${value}` : value;
 }
 
 function firstName(fullName: string): string {

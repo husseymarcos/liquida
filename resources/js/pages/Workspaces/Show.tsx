@@ -28,8 +28,8 @@ import type {
     DashboardPeriod,
     DashboardRep,
 } from '../../types/dashboard';
+import { formatCents } from '../../lib/format';
 import type { WorkspaceProp } from '../../types/domain';
-import { formatCents } from '../../types/imports';
 import { PERIOD_STATUS_LABELS } from '../../types/periods';
 
 interface Props {

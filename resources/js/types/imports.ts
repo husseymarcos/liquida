@@ -102,14 +102,6 @@ export const STATUS_LABELS: Record<string, string> = {
     failed: 'Falló',
 };
 
-export function formatCents(cents: number): string {
-    const sign = cents < 0 ? '-' : '';
-    const digits = String(Math.abs(cents)).padStart(3, '0');
-    const intPart = digits.slice(0, -2).replace(/\B(?=(\d{3})+(?!\d))/g, '.');
-    const fracPart = digits.slice(-2);
-    return `${sign}$ ${intPart},${fracPart}`;
-}
-
 export function currentYearMonth(): string {
     const now = new Date();
     const month = String(now.getMonth() + 1).padStart(2, '0');
