@@ -2,6 +2,7 @@ package importtemplates
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"net/http"
 	"path"
@@ -16,8 +17,10 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/handlers/importshared"
+	"app/actions"
+	"app/handlers/shared"
 	"app/internal/importcsv"
+	"app/jobs"
 	"app/models"
 )
 
@@ -56,20 +59,20 @@ func (f *TemplateForm) Rules() validation.Rules {
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.SourceKind, rule.Required, rule.In("primary_sales", "secondary_transfers")),
 		rule.Field(&f.ColumnMapJSON, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
-			if _, err := importshared.ParseMappingJSON(field.String()); err != nil {
+			if _, err := actions.ParseMappingJSON(field.String()); err != nil {
 				return field.Fail(err.Error())
 			}
 			return nil
 		})),
 		rule.Field(&f.FilterRulesJSON, rule.Func(func(_ context.Context, field validation.Field) error {
-			if _, err := importshared.ParseFiltersJSON(field.String()); err != nil {
+			if _, err := actions.ParseFiltersJSON(field.String()); err != nil {
 				return field.Fail(err.Error())
 			}
 			return nil
 		})),
 		rule.Field(&f.YearMonth, rule.Func(func(_ context.Context, field validation.Field) error {
 			if v := strings.TrimSpace(field.String()); v != "" {
-				if err := importshared.ValidateYearMonthString(v); err != nil {
+				if err := actions.ValidateYearMonth(v); err != nil {
 					return field.Fail("Usá el formato AAAA-MM (por ejemplo 2026-10).")
 				}
 			}
@@ -91,13 +94,13 @@ func (f *UpdateForm) Rules() validation.Rules {
 		rule.Field(&f.Name, rule.Required, rule.Max(255)),
 		rule.Field(&f.SourceKind, rule.Required, rule.In("primary_sales", "secondary_transfers")),
 		rule.Field(&f.ColumnMapJSON, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
-			if _, err := importshared.ParseMappingJSON(field.String()); err != nil {
+			if _, err := actions.ParseMappingJSON(field.String()); err != nil {
 				return field.Fail(err.Error())
 			}
 			return nil
 		})),
 		rule.Field(&f.FilterRulesJSON, rule.Func(func(_ context.Context, field validation.Field) error {
-			if _, err := importshared.ParseFiltersJSON(field.String()); err != nil {
+			if _, err := actions.ParseFiltersJSON(field.String()); err != nil {
 				return field.Fail(err.Error())
 			}
 			return nil
@@ -106,11 +109,11 @@ func (f *UpdateForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ViewWorkspace(workspace)); err != nil {
+	if err := auth.Authorize(r, models.ViewWorkspace(&workspace)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -129,11 +132,11 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Create(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ViewWorkspace(workspace)); err != nil {
+	if err := auth.Authorize(r, models.ViewWorkspace(&workspace)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -145,9 +148,9 @@ func Create(r *web.Request) *web.Response {
 }
 
 func Preview(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
 	if err := auth.Authorize(r, models.CreateImportTemplate(workspace.ID)); err != nil {
 		return web.Fail(err)
@@ -187,9 +190,9 @@ func Preview(r *web.Request) *web.Response {
 }
 
 func Store(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
 	if err := auth.Authorize(r, models.CreateImportTemplate(workspace.ID)); err != nil {
 		return web.Fail(err)
@@ -199,11 +202,11 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	mapping, err := importshared.ParseMappingJSON(form.ColumnMapJSON)
+	mapping, err := actions.ParseMappingJSON(form.ColumnMapJSON)
 	if err != nil {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
-	filters, err := importshared.ParseFiltersJSON(form.FilterRulesJSON)
+	filters, err := actions.ParseFiltersJSON(form.FilterRulesJSON)
 	if err != nil {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
@@ -216,6 +219,31 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	yearMonth := strings.TrimSpace(form.YearMonth)
+	var period models.Period
+	var storagePath, originalName string
+	if yearMonth != "" {
+		var fail *web.Response
+		storagePath, originalName, fail = resolveSourceFile(r, &workspace, form.PreviewPath, form.FileName, form.File)
+		if fail != nil {
+			return fail
+		}
+		resolved, err := actions.PeriodForYearMonth(r, workspace.ID, yearMonth)
+		if err != nil {
+			if form.File != nil {
+				_ = storage.Delete(r, storagePath)
+			}
+			return web.Fail(err)
+		}
+		if resolved.Status == models.PeriodClosed {
+			if form.File != nil {
+				_ = storage.Delete(r, storagePath)
+			}
+			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		}
+		period = resolved
+	}
+
 	template := models.ImportTemplate{
 		WorkspaceID:     workspace.ID,
 		Name:            form.Name,
@@ -224,28 +252,30 @@ func Store(r *web.Request) *web.Response {
 		FilterRulesJSON: db.NewJSON(filtersMap),
 	}
 	if err := model.Create(r, &template); err != nil {
+		if form.File != nil {
+			_ = storage.Delete(r, storagePath)
+		}
 		return web.Fail(err)
 	}
 
-	yearMonth := strings.TrimSpace(form.YearMonth)
 	if yearMonth == "" {
 		inertia.Flash(r, "toast", "Plantilla creada. La próxima vez importás en un clic.")
 		return web.RedirectRoute("workspaces.import-templates.show",
 			"workspace", workspace.ID, "import_template", template.ID)
 	}
 
-	storagePath, originalName, fail := resolveSourceFile(r, workspace, form.PreviewPath, form.FileName, form.File)
-	if fail != nil {
-		return fail
-	}
-	period, err := importshared.PeriodForYearMonth(r, workspace.ID, yearMonth)
+	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, originalName, jobs.EnqueueProcessImport)
 	if err != nil {
+		if imp == nil {
+			_ = model.Delete(r, &template)
+			if form.File != nil {
+				_ = storage.Delete(r, storagePath)
+			}
+		}
+		if errors.Is(err, actions.ErrPeriodClosed) {
+			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		}
 		return web.Fail(err)
-	}
-
-	imp, resp := importshared.CreateImport(r, workspace, &template, period.ID, storagePath, originalName)
-	if resp != nil {
-		return resp
 	}
 	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)
 	return web.RedirectRoute("workspaces.imports.show",
@@ -261,16 +291,14 @@ func resolveSourceFile(r *web.Request, workspace *models.Workspace, previewPath,
 		return stored, upload.Name, nil
 	}
 	if previewPath != "" {
-		prefix := fmt.Sprintf("imports/previews/%d/", workspace.ID)
-		if !strings.HasPrefix(previewPath, prefix) {
-			return "", "", web.Abort(http.StatusNotFound)
-		}
-		exists, err := storage.Exists(r, previewPath)
-		if err != nil {
+		if err := actions.ValidatePreviewPath(r, workspace.ID, previewPath); err != nil {
+			if errors.Is(err, actions.ErrPreviewPathForbidden) {
+				return "", "", web.Abort(http.StatusNotFound)
+			}
+			if errors.Is(err, actions.ErrPreviewNotFound) {
+				return "", "", web.Abortf(http.StatusUnprocessableEntity, "La vista previa ya no está disponible; volvé a subir el archivo.")
+			}
 			return "", "", web.Fail(err)
-		}
-		if !exists {
-			return "", "", web.Abortf(http.StatusUnprocessableEntity, "La vista previa ya no está disponible; volvé a subir el archivo.")
 		}
 		name := path.Base(strings.TrimSpace(fileName))
 		if name == "" || name == "." || name == "/" {
@@ -282,15 +310,15 @@ func resolveSourceFile(r *web.Request, workspace *models.Workspace, previewPath,
 }
 
 func Show(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	template, resp := importshared.Template(r, workspace)
-	if resp != nil {
-		return resp
+	template, err := shared.InWorkspace[models.ImportTemplate](r, workspace, "import_template")
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ViewImportTemplate(template)); err != nil {
+	if err := auth.Authorize(r, models.ViewImportTemplate(&template)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -321,15 +349,15 @@ func Show(r *web.Request) *web.Response {
 }
 
 func Edit(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	template, resp := importshared.Template(r, workspace)
-	if resp != nil {
-		return resp
+	template, err := shared.InWorkspace[models.ImportTemplate](r, workspace, "import_template")
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ViewImportTemplate(template)); err != nil {
+	if err := auth.Authorize(r, models.ViewImportTemplate(&template)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -351,15 +379,15 @@ func Edit(r *web.Request) *web.Response {
 }
 
 func Update(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	template, resp := importshared.Template(r, workspace)
-	if resp != nil {
-		return resp
+	template, err := shared.InWorkspace[models.ImportTemplate](r, workspace, "import_template")
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.UpdateImportTemplate(template)); err != nil {
+	if err := auth.Authorize(r, models.UpdateImportTemplate(&template)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -367,11 +395,11 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	mapping, err := importshared.ParseMappingJSON(form.ColumnMapJSON)
+	mapping, err := actions.ParseMappingJSON(form.ColumnMapJSON)
 	if err != nil {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
-	filters, err := importshared.ParseFiltersJSON(form.FilterRulesJSON)
+	filters, err := actions.ParseFiltersJSON(form.FilterRulesJSON)
 	if err != nil {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
@@ -384,7 +412,7 @@ func Update(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	if err := model.Update(r, template, db.Values{
+	if err := model.Update(r, &template, db.Values{
 		"name":              form.Name,
 		"source_kind":       form.SourceKind,
 		"column_map_json":   db.NewJSON(mappingMap),
@@ -399,19 +427,19 @@ func Update(r *web.Request) *web.Response {
 }
 
 func Destroy(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	template, resp := importshared.Template(r, workspace)
-	if resp != nil {
-		return resp
+	template, err := shared.InWorkspace[models.ImportTemplate](r, workspace, "import_template")
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.DeleteImportTemplate(template)); err != nil {
+	if err := auth.Authorize(r, models.DeleteImportTemplate(&template)); err != nil {
 		return web.Fail(err)
 	}
 
-	if err := model.Delete(r, template); err != nil {
+	if err := model.Delete(r, &template); err != nil {
 		return web.Fail(err)
 	}
 

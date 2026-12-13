@@ -7,6 +7,7 @@ import (
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
@@ -16,7 +17,6 @@ import (
 	"go.laravel.com/web"
 
 	"app/actions"
-	"app/handlers/importshared"
 	"app/handlers/shared"
 	"app/jobs"
 	"app/models"
@@ -104,7 +104,10 @@ func AttachImport(r *web.Request) *web.Response {
 		WhereEq("workspace_id", workspace.ID).
 		First(r)
 	if err != nil {
-		return web.Invalid("template_id", "La plantilla seleccionada no pertenece a este espacio.")
+		if db.IsNotFound(err) {
+			return web.Invalid("template_id", "La plantilla seleccionada no pertenece a este espacio.")
+		}
+		return web.Fail(err)
 	}
 
 	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
@@ -112,9 +115,15 @@ func AttachImport(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	imp, resp := importshared.CreateImport(r, &workspace, &template, period.ID, storagePath, form.File.Name)
-	if resp != nil {
-		return resp
+	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, form.File.Name, jobs.EnqueueProcessImport)
+	if err != nil {
+		if imp == nil {
+			_ = storage.Delete(r, storagePath)
+		}
+		if errors.Is(err, actions.ErrPeriodClosed) {
+			return web.Invalid("period", closedMessage)
+		}
+		return web.Fail(err)
 	}
 
 	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)

@@ -2,6 +2,7 @@ package imports
 
 import (
 	"context"
+	"errors"
 	"fmt"
 	"strings"
 
@@ -13,7 +14,9 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
-	"app/handlers/importshared"
+	"app/actions"
+	"app/handlers/shared"
+	"app/jobs"
 	"app/models"
 )
 
@@ -26,7 +29,7 @@ func (f *RunForm) Rules() validation.Rules {
 	return validation.For(f,
 		rule.Field(&f.File, rule.Required, rule.Extensions("csv", "tsv", "txt"), rule.Max(16384)),
 		rule.Field(&f.YearMonth, rule.Required, rule.Func(func(_ context.Context, field validation.Field) error {
-			if err := importshared.ValidateYearMonthString(strings.TrimSpace(field.String())); err != nil {
+			if err := actions.ValidateYearMonth(strings.TrimSpace(field.String())); err != nil {
 				return field.Fail("Usá el formato AAAA-MM (por ejemplo 2026-10).")
 			}
 			return nil
@@ -35,11 +38,11 @@ func (f *RunForm) Rules() validation.Rules {
 }
 
 func Index(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ViewWorkspace(workspace)); err != nil {
+	if err := auth.Authorize(r, models.ViewWorkspace(&workspace)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -58,15 +61,15 @@ func Index(r *web.Request) *web.Response {
 }
 
 func Show(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	imp, resp := importshared.Import(r, workspace)
-	if resp != nil {
-		return resp
+	imp, err := shared.InWorkspace[models.Import](r, workspace, "import")
+	if err != nil {
+		return web.Fail(err)
 	}
-	if err := auth.Authorize(r, models.ViewImport(imp)); err != nil {
+	if err := auth.Authorize(r, models.ViewImport(&imp)); err != nil {
 		return web.Fail(err)
 	}
 
@@ -103,13 +106,13 @@ func Show(r *web.Request) *web.Response {
 }
 
 func StoreWithTemplate(r *web.Request) *web.Response {
-	workspace, resp := importshared.Workspace(r)
-	if resp != nil {
-		return resp
+	workspace, err := shared.Workspace(r)
+	if err != nil {
+		return web.Fail(err)
 	}
-	template, resp := importshared.Template(r, workspace)
-	if resp != nil {
-		return resp
+	template, err := shared.InWorkspace[models.ImportTemplate](r, workspace, "import_template")
+	if err != nil {
+		return web.Fail(err)
 	}
 	if err := auth.Authorize(r, models.CreateImport(workspace.ID)); err != nil {
 		return web.Fail(err)
@@ -120,19 +123,28 @@ func StoreWithTemplate(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	period, err := actions.PeriodForYearMonth(r, workspace.ID, strings.TrimSpace(form.YearMonth))
+	if err != nil {
+		return web.Fail(err)
+	}
+	if period.Status == models.PeriodClosed {
+		return web.Invalid("year_month", actions.PeriodClosedMessage)
+	}
+
 	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	period, err := importshared.PeriodForYearMonth(r, workspace.ID, strings.TrimSpace(form.YearMonth))
+	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, form.File.Name, jobs.EnqueueProcessImport)
 	if err != nil {
+		if imp == nil {
+			_ = storage.Delete(r, storagePath)
+		}
+		if errors.Is(err, actions.ErrPeriodClosed) {
+			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		}
 		return web.Fail(err)
-	}
-
-	imp, resp := importshared.CreateImport(r, workspace, template, period.ID, storagePath, form.File.Name)
-	if resp != nil {
-		return resp
 	}
 
 	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)
