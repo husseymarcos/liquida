@@ -153,6 +153,9 @@ func RegisterImportForYearMonth(ctx context.Context, workspace models.Workspace,
 }
 
 func ProcessImport(ctx context.Context, imp models.Import) error {
+	if imp.Status == models.ImportCompleted {
+		return nil
+	}
 	period, err := model.Query[models.Period]().
 		WhereEq("id", imp.PeriodID).
 		WhereEq("workspace_id", imp.WorkspaceID).

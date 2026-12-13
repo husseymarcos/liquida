@@ -178,6 +178,9 @@ func TestStoreWithTemplateRejectsClosedPeriod(t *testing.T) {
 
 	client.AssertDatabaseCount("imports", 0)
 	client.AssertDatabaseCount("transactions", 0)
+	if got := storedImportFileCount(t, client, w.workspace.ID); got != 0 {
+		t.Errorf("stored upload files = %d, want 0 (rejected upload cleaned up)", got)
+	}
 }
 
 func TestCreateTemplateWithYearMonthRejectsClosedPeriodBeforeCreatingTemplate(t *testing.T) {
@@ -231,6 +234,9 @@ func TestAttachImportRejectsClosedPeriod(t *testing.T) {
 
 	client.AssertDatabaseCount("imports", 0)
 	client.AssertDatabaseCount("transactions", 0)
+	if got := storedImportFileCount(t, client, w.workspace.ID); got != 0 {
+		t.Errorf("stored upload files = %d, want 0 (rejected upload cleaned up)", got)
+	}
 }
 
 func TestRegisterImportEnqueueFailureSurfacesImport(t *testing.T) {
@@ -318,6 +324,91 @@ func TestProcessImportJobRedeliveryAfterClosePreservesCompletedImport(t *testing
 	if count != 3 {
 		t.Errorf("transactions after redelivery = %d, want 3 intact", count)
 	}
+}
+
+func TestProcessImportRejectsForeignTemplate(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+
+	foreign := client.Create(factories.Workspace)
+	foreignTemplate := client.Create(
+		factories.ImportTemplate.For("workspace", foreign),
+		func(m *models.ImportTemplate) {
+			m.SourceKind = models.SourcePrimarySales
+			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
+			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+		},
+	)
+	path := "imports/foreign-template.csv"
+	if err := storage.Put(client.Context(), path, []byte(latamUploadCSV)); err != nil {
+		t.Fatalf("store test file: %v", err)
+	}
+	imp := client.Create(
+		factories.Import.For("workspace", w.workspace).For("period", w.period),
+		func(m *models.Import) {
+			m.SourceKind = models.SourcePrimarySales
+			m.StoragePath = &path
+			m.TemplateID = &foreignTemplate.ID
+			m.Status = models.ImportPending
+		},
+	)
+
+	if err := actions.ProcessImport(client.Context(), imp); err == nil {
+		t.Fatal("ProcessImport foreign template = nil error, want rejection")
+	}
+	count, qerr := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if qerr != nil {
+		t.Fatal(qerr)
+	}
+	if count != 0 {
+		t.Errorf("transactions = %d, want 0", count)
+	}
+}
+
+func TestProcessImportCompletedImportIsNotReprocessed(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+	completed := findImport(t, client, imp.ID)
+	if completed.Status != models.ImportCompleted {
+		t.Fatalf("status = %q, want completed", completed.Status)
+	}
+	if completed.StoragePath == nil {
+		t.Fatal("completed import has no storage path")
+	}
+	if err := storage.Delete(client.Context(), *completed.StoragePath); err != nil {
+		t.Fatalf("delete source file: %v", err)
+	}
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+
+	updated := findImport(t, client, imp.ID)
+	if updated.Status != models.ImportCompleted || updated.RowCount != 3 {
+		t.Errorf("after redelivery without source = status %q rows %d, want completed/3", updated.Status, updated.RowCount)
+	}
+	count, err := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Errorf("transactions = %d, want 3 intact", count)
+	}
+}
+
+func storedImportFileCount(t *testing.T, client *laraveltest.Client, workspaceID int64) int {
+	t.Helper()
+	count := 0
+	for _, err := range storage.Files(client.Context(), fmt.Sprintf("imports/%d", workspaceID)) {
+		if err != nil {
+			t.Fatalf("list stored imports: %v", err)
+		}
+		count++
+	}
+	return count
 }
 
 func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {

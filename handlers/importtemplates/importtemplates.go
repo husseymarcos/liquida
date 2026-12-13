@@ -221,12 +221,24 @@ func Store(r *web.Request) *web.Response {
 
 	yearMonth := strings.TrimSpace(form.YearMonth)
 	var period models.Period
+	var storagePath, originalName string
 	if yearMonth != "" {
+		var fail *web.Response
+		storagePath, originalName, fail = resolveSourceFile(r, &workspace, form.PreviewPath, form.FileName, form.File)
+		if fail != nil {
+			return fail
+		}
 		resolved, err := actions.PeriodForYearMonth(r, workspace.ID, yearMonth)
 		if err != nil {
+			if form.File != nil {
+				_ = storage.Delete(r, storagePath)
+			}
 			return web.Fail(err)
 		}
 		if resolved.Status == models.PeriodClosed {
+			if form.File != nil {
+				_ = storage.Delete(r, storagePath)
+			}
 			return web.Invalid("year_month", actions.PeriodClosedMessage)
 		}
 		period = resolved
@@ -240,6 +252,9 @@ func Store(r *web.Request) *web.Response {
 		FilterRulesJSON: db.NewJSON(filtersMap),
 	}
 	if err := model.Create(r, &template); err != nil {
+		if form.File != nil {
+			_ = storage.Delete(r, storagePath)
+		}
 		return web.Fail(err)
 	}
 
@@ -249,15 +264,13 @@ func Store(r *web.Request) *web.Response {
 			"workspace", workspace.ID, "import_template", template.ID)
 	}
 
-	storagePath, originalName, fail := resolveSourceFile(r, &workspace, form.PreviewPath, form.FileName, form.File)
-	if fail != nil {
-		return fail
-	}
-
 	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, originalName, jobs.EnqueueProcessImport)
 	if err != nil {
-		if imp == nil && form.File != nil {
-			_ = storage.Delete(r, storagePath)
+		if imp == nil {
+			_ = model.Delete(r, &template)
+			if form.File != nil {
+				_ = storage.Delete(r, storagePath)
+			}
 		}
 		if errors.Is(err, actions.ErrPeriodClosed) {
 			return web.Invalid("year_month", actions.PeriodClosedMessage)
