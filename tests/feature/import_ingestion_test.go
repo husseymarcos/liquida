@@ -411,6 +411,58 @@ func storedImportFileCount(t *testing.T, client *laraveltest.Client, workspaceID
 	return count
 }
 
+func TestProcessImportStalePendingSnapshotAfterCompletionAndClose(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	stale := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+	if stale.Status != models.ImportPending {
+		t.Fatalf("snapshot status = %q, want pending", stale.Status)
+	}
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: stale.ID}).AssertSucceeded()
+	closePeriodRow(t, client, w.period)
+
+	err := actions.ProcessImport(client.Context(), stale)
+	if !errors.Is(err, actions.ErrPeriodClosed) {
+		t.Fatalf("stale ProcessImport error = %v, want ErrPeriodClosed", err)
+	}
+	updated := findImport(t, client, stale.ID)
+	if updated.Status != models.ImportCompleted || updated.RowCount != 3 {
+		t.Errorf("persisted after stale attempt = status %q rows %d, want completed/3", updated.Status, updated.RowCount)
+	}
+	count, qerr := model.Query[models.Transaction]().
+		WhereEq("import_id", stale.ID).Count(client.Context())
+	if qerr != nil {
+		t.Fatal(qerr)
+	}
+	if count != 3 {
+		t.Errorf("transactions = %d, want 3 intact", count)
+	}
+}
+
+func TestProcessImportStalePendingSnapshotWhileOpenKeepsCompleted(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	stale := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: stale.ID}).AssertSucceeded()
+	completed := findImport(t, client, stale.ID)
+	if completed.StoragePath == nil {
+		t.Fatal("completed import has no storage path")
+	}
+	if err := storage.Delete(client.Context(), *completed.StoragePath); err != nil {
+		t.Fatalf("delete source file: %v", err)
+	}
+
+	if err := actions.ProcessImport(client.Context(), stale); err != nil {
+		t.Fatalf("stale ProcessImport while open = %v, want nil (already completed)", err)
+	}
+	updated := findImport(t, client, stale.ID)
+	if updated.Status != models.ImportCompleted || updated.RowCount != 3 {
+		t.Errorf("persisted after stale attempt = status %q rows %d, want completed/3", updated.Status, updated.RowCount)
+	}
+}
+
 func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
 	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})

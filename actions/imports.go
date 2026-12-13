@@ -181,10 +181,22 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 		return markImportFailed(ctx, &imp, "la importación no tiene un archivo asociado")
 	}
 
-	if _, err := model.Query[models.Import]().
+	updated, err := model.Query[models.Import]().
 		WhereEq("id", imp.ID).
-		Update(ctx, db.Values{"status": models.ImportProcessing, "error_message": nil}); err != nil {
+		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing}).
+		Update(ctx, db.Values{"status": models.ImportProcessing, "error_message": nil})
+	if err != nil {
 		return err
+	}
+	if updated == 0 {
+		fresh, ferr := model.Find[models.Import](ctx, imp.ID)
+		if ferr != nil {
+			return ferr
+		}
+		if fresh.Status == models.ImportCompleted || fresh.Status == models.ImportFailed {
+			return nil
+		}
+		return fmt.Errorf("actions: import %d in unexpected status %q", imp.ID, fresh.Status)
 	}
 
 	data, err := storage.GetWithLimit(ctx, *imp.StoragePath, 64<<20)
@@ -291,11 +303,15 @@ func markImportCompleted(ctx context.Context, imp *models.Import, result importc
 }
 
 func markImportFailed(ctx context.Context, imp *models.Import, message string) error {
-	return model.Update(ctx, imp, db.Values{
-		"status":        models.ImportFailed,
-		"row_count":     0,
-		"min_date":      nil,
-		"max_date":      nil,
-		"error_message": importcsv.TruncateRunes(message, 250),
-	})
+	_, err := model.Query[models.Import]().
+		WhereEq("id", imp.ID).
+		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing}).
+		Update(ctx, db.Values{
+			"status":        models.ImportFailed,
+			"row_count":     0,
+			"min_date":      nil,
+			"max_date":      nil,
+			"error_message": importcsv.TruncateRunes(message, 250),
+		})
+	return err
 }
