@@ -2,7 +2,6 @@ package imports
 
 import (
 	"context"
-	"errors"
 	"fmt"
 	"strings"
 
@@ -127,8 +126,8 @@ func StoreWithTemplate(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if period.Status == models.PeriodClosed {
-		return web.Invalid("year_month", actions.PeriodClosedMessage)
+	if resp := shared.GuardOpenPeriod(period, "year_month"); resp != nil {
+		return resp
 	}
 
 	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
@@ -141,8 +140,8 @@ func StoreWithTemplate(r *web.Request) *web.Response {
 		if imp == nil {
 			_ = storage.Delete(r, storagePath)
 		}
-		if errors.Is(err, actions.ErrPeriodClosed) {
-			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		if resp := shared.InvalidIfPeriodClosed(err, "year_month"); resp != nil {
+			return resp
 		}
 		return web.Fail(err)
 	}

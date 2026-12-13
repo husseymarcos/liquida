@@ -128,7 +128,7 @@ func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) 
 		return Guardrails{}, err
 	}
 	period = fresh
-	if period.Status == models.PeriodClosed {
+	if RequireOpenPeriod(period) != nil {
 		report, gerr := ComputeGuardrails(ctx, period)
 		if gerr != nil {
 			return report, gerr

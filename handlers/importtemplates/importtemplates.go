@@ -227,11 +227,11 @@ func Store(r *web.Request) *web.Response {
 			}
 			return web.Fail(err)
 		}
-		if resolved.Status == models.PeriodClosed {
+		if actions.RequireOpenPeriod(resolved) != nil {
 			if form.File != nil {
 				_ = storage.Delete(r, storagePath)
 			}
-			return web.Invalid("year_month", actions.PeriodClosedMessage)
+			return shared.PeriodClosedInvalid("year_month")
 		}
 		period = resolved
 	}
@@ -264,8 +264,8 @@ func Store(r *web.Request) *web.Response {
 				_ = storage.Delete(r, storagePath)
 			}
 		}
-		if errors.Is(err, actions.ErrPeriodClosed) {
-			return web.Invalid("year_month", actions.PeriodClosedMessage)
+		if resp := shared.InvalidIfPeriodClosed(err, "year_month"); resp != nil {
+			return resp
 		}
 		return web.Fail(err)
 	}

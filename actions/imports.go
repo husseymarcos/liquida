@@ -21,8 +21,6 @@ var ErrPreviewPathForbidden = errors.New("actions: preview path does not belong 
 
 var ErrPreviewNotFound = errors.New("actions: preview file no longer exists")
 
-const PeriodClosedMessage = "Este período ya está cerrado y no se puede modificar."
-
 func ParseMappingJSON(s string) (importcsv.ColumnMapping, error) {
 	var mapping importcsv.ColumnMapping
 	if strings.TrimSpace(s) == "" {
@@ -119,8 +117,8 @@ func RegisterImport(ctx context.Context, workspace models.Workspace, template mo
 		if err != nil {
 			return fmt.Errorf("actions: period %d: %w", period.ID, err)
 		}
-		if fresh.Status == models.PeriodClosed {
-			return ErrPeriodClosed
+		if err := RequireOpenPeriod(fresh); err != nil {
+			return err
 		}
 		imp = models.Import{
 			WorkspaceID:      workspace.ID,
@@ -167,7 +165,7 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 	if err != nil {
 		return fmt.Errorf("actions: import %d period %d: %w", imp.ID, imp.PeriodID, err)
 	}
-	if period.Status == models.PeriodClosed {
+	if err := RequireOpenPeriod(period); err != nil {
 		return failClosedImport(ctx, &imp)
 	}
 
@@ -243,8 +241,8 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 		if err != nil {
 			return err
 		}
-		if fresh.Status == models.PeriodClosed {
-			return ErrPeriodClosed
+		if err := RequireOpenPeriod(fresh); err != nil {
+			return err
 		}
 		if _, err := model.Query[models.Transaction]().
 			WhereEq("import_id", imp.ID).Delete(tx); err != nil {

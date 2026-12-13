@@ -1,9 +1,6 @@
 package categoryrules
 
 import (
-	"fmt"
-	"regexp"
-
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
@@ -11,6 +8,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/shared"
 	"app/models"
 )
@@ -52,22 +50,13 @@ func (f *RuleForm) Rules() validation.Rules {
 	)
 }
 
-func checkPattern(form RuleForm) *web.Response {
-	if form.MatchType != models.MatchRegex {
-		return nil
+func toInput(form RuleForm) actions.CategoryRuleInput {
+	return actions.CategoryRuleInput{
+		MatchType:    form.MatchType,
+		Pattern:      form.Pattern,
+		CategoryName: form.CategoryName,
+		Priority:     form.Priority,
 	}
-	if _, err := regexp.Compile(form.Pattern); err != nil {
-		return web.Invalid("pattern", fmt.Sprintf("La expresión regular no es válida: %v.", err))
-	}
-
-	return nil
-}
-
-func applyForm(categoryRule *models.CategoryRule, form RuleForm) {
-	categoryRule.MatchType = form.MatchType
-	categoryRule.Pattern = form.Pattern
-	categoryRule.CategoryName = form.CategoryName
-	categoryRule.Priority = form.Priority
 }
 
 func Index(r *web.Request) *web.Response {
@@ -119,19 +108,14 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if resp := checkPattern(form); resp != nil {
-		return resp
-	}
 
 	workspace, err := shared.Workspace(r)
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	categoryRule := models.CategoryRule{WorkspaceID: workspace.ID}
-	applyForm(&categoryRule, form)
-	if err := model.Create(r, &categoryRule); err != nil {
-		return web.Fail(err)
+	if _, err := actions.CreateCategoryRule(r, workspace.ID, toInput(form)); err != nil {
+		return shared.CategoryRuleInvalid(err)
 	}
 
 	inertia.Flash(r, "toast", "Regla creada.")
@@ -158,18 +142,14 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if resp := checkPattern(form); resp != nil {
-		return resp
-	}
 
 	workspace, categoryRule, resp := shared.WorkspaceAnd[models.CategoryRule](r, "category_rule")
 	if resp != nil {
 		return resp
 	}
 
-	applyForm(&categoryRule, form)
-	if err := model.Save(r, &categoryRule); err != nil {
-		return web.Fail(err)
+	if _, err := actions.UpdateCategoryRule(r, categoryRule, toInput(form)); err != nil {
+		return shared.CategoryRuleInvalid(err)
 	}
 
 	inertia.Flash(r, "toast", "Regla actualizada.")

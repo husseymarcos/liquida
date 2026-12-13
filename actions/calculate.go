@@ -204,8 +204,8 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 		return err
 	}
 	period = fresh
-	if period.Status == models.PeriodClosed {
-		return ErrPeriodClosed
+	if err := RequireOpenPeriod(period); err != nil {
+		return err
 	}
 
 	in, err := loadPeriodInputs(ctx, period)
