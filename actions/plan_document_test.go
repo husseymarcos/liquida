@@ -4,29 +4,24 @@ import (
 	"reflect"
 	"testing"
 
+	"go.laravel.com/db"
+
 	"app/internal/commission"
 	"app/models"
 )
 
-func TestPlanRulesRoundTripIntoAValidEnginePlan(t *testing.T) {
+func TestEnginePlanFromTypedRules(t *testing.T) {
 	split := 5000
-	rules := PlanRules{
+	rules := models.PlanRules{
 		DefaultRateBps: 400,
-		RateRules:      []PlanRateRule{{PaymentMethod: "Tarjeta", RateBps: 600, SplitBps: &split}},
-		Promos:         []PlanPromo{{Category: "Software", ExtraBps: 100, StartDate: "2026-11-01", EndDate: "2026-11-30"}},
-	}
-	stored, err := rules.JSON()
-	if err != nil {
-		t.Fatal(err)
-	}
-	if got := ReadPlanRules(stored); !reflect.DeepEqual(got, rules) {
-		t.Fatalf("round trip = %+v, want %+v", got, rules)
+		RateRules:      []models.PlanRateRule{{PaymentMethod: "Tarjeta", RateBps: 600, SplitBps: &split}},
+		Promos:         []models.PlanPromo{{Category: "Software", ExtraBps: 100, StartDate: "2026-11-01", EndDate: "2026-11-30"}},
 	}
 
 	repID := int64(7)
 	engine := EnginePlan(models.CommissionPlan{
 		ID: 3, RepID: &repID, ValidFrom: "2026-11", IvaMode: models.IvaExcluded,
-		IvaRateBps: 2100, SplitBps: 9000, RulesJSON: stored,
+		IvaRateBps: 2100, SplitBps: 9000, RulesJSON: db.NewJSON(rules),
 	})
 	if err := engine.Validate(); err != nil {
 		t.Fatalf("engine plan invalid: %v", err)
@@ -44,9 +39,24 @@ func TestPlanRulesRoundTripIntoAValidEnginePlan(t *testing.T) {
 	}
 }
 
-func TestReadPlanRulesNeverReturnsNilSlices(t *testing.T) {
-	rules := ReadPlanRules(models.CommissionPlan{}.RulesJSON)
-	if rules.RateRules == nil || rules.Promos == nil {
-		t.Errorf("empty document = %+v, want non-nil slices", rules)
+func TestTypedPlanRulesJSONRoundTripPreservesEmptySlices(t *testing.T) {
+	stored := db.NewJSON(models.PlanRules{
+		DefaultRateBps: 400,
+		RateRules:      []models.PlanRateRule{},
+		Promos:         []models.PlanPromo{},
+	})
+	raw, err := stored.MarshalJSON()
+	if err != nil {
+		t.Fatal(err)
+	}
+	var got db.JSON[models.PlanRules]
+	if err := got.UnmarshalJSON(raw); err != nil {
+		t.Fatal(err)
+	}
+	if !reflect.DeepEqual(got.V, stored.V) {
+		t.Fatalf("round trip = %+v, want %+v", got.V, stored.V)
+	}
+	if got.V.RateRules == nil || got.V.Promos == nil {
+		t.Errorf("empty document = %+v, want non-nil slices", got.V)
 	}
 }

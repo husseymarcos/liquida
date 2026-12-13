@@ -40,6 +40,7 @@ func ParseMappingJSON(s string) (importcsv.ColumnMapping, error) {
 func ParseFiltersJSON(s string) (importcsv.FilterRules, error) {
 	var filters importcsv.FilterRules
 	if strings.TrimSpace(s) == "" {
+		filters.Exclude = []importcsv.ExclusionRule{}
 		return filters, nil
 	}
 	if err := json.Unmarshal([]byte(s), &filters); err != nil {
@@ -47,6 +48,9 @@ func ParseFiltersJSON(s string) (importcsv.FilterRules, error) {
 	}
 	if err := filters.Validate(); err != nil {
 		return filters, err
+	}
+	if filters.Exclude == nil {
+		filters.Exclude = []importcsv.ExclusionRule{}
 	}
 	return filters, nil
 }
@@ -204,14 +208,8 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 		return err
 	}
 
-	mapping, err := importcsv.MappingFromMap(template.ColumnMapJSON.V)
-	if err != nil {
-		return markImportFailed(ctx, &imp, "no se pudo leer el mapeo de la plantilla: "+err.Error())
-	}
-	filters, err := importcsv.FiltersFromMap(template.FilterRulesJSON.V)
-	if err != nil {
-		return markImportFailed(ctx, &imp, "no se pudieron leer las reglas de la plantilla: "+err.Error())
-	}
+	mapping := template.ColumnMapJSON.V
+	filters := template.FilterRulesJSON.V
 
 	result, err := importcsv.Parse(bytes.NewReader(data), mapping, filters)
 	if err != nil {

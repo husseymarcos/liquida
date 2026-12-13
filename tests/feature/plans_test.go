@@ -47,12 +47,10 @@ func TestPlansIndexListsOwnWorkspacePlans(t *testing.T) {
 		p.Name = "Plan de Ana"
 		p.ValidFrom = "2026-10"
 		p.SplitBps = 9000
-		p.RulesJSON = db.NewJSON(map[string]any{
-			"default_rate_bps": float64(500),
-			"rate_rules": []any{
-				map[string]any{"payment_method": "Tarjeta", "category": "", "rate_bps": float64(600), "split_bps": nil},
-			},
-			"promos": []any{},
+		p.RulesJSON = db.NewJSON(models.PlanRules{
+			DefaultRateBps: 500,
+			RateRules:      []models.PlanRateRule{{PaymentMethod: "Tarjeta", RateBps: 600}},
+			Promos:         []models.PlanPromo{},
 		})
 	})
 	client.Create(factories.CommissionPlan.For("workspace", foreign.workspace), func(p *models.CommissionPlan) {
@@ -115,16 +113,14 @@ func TestUsersCanCreateAPlanWithRulesAndPromos(t *testing.T) {
 	if err != nil {
 		t.Fatalf("load created plan: %v", err)
 	}
-	if got := plan.RulesJSON.V["default_rate_bps"]; got != float64(400) {
+	if got := plan.RulesJSON.V.DefaultRateBps; got != 400 {
 		t.Errorf("rules_json default_rate_bps = %v, want 400", got)
 	}
-	rules, ok := plan.RulesJSON.V["rate_rules"].([]any)
-	if !ok || len(rules) != 1 {
-		t.Fatalf("rules_json rate_rules = %v, want 1 rule", plan.RulesJSON.V["rate_rules"])
+	if rules := plan.RulesJSON.V.RateRules; len(rules) != 1 || rules[0].PaymentMethod != "Tarjeta" || rules[0].RateBps != 600 || rules[0].SplitBps != nil {
+		t.Fatalf("rules_json rate_rules = %+v, want 1 Tarjeta rule at 600 without split", rules)
 	}
-	promos, ok := plan.RulesJSON.V["promos"].([]any)
-	if !ok || len(promos) != 1 {
-		t.Fatalf("rules_json promos = %v, want 1 promo", plan.RulesJSON.V["promos"])
+	if promos := plan.RulesJSON.V.Promos; len(promos) != 1 || promos[0].PaymentMethod != "Tarjeta" || promos[0].ExtraBps != 100 {
+		t.Fatalf("rules_json promos = %+v, want 1 promo", promos)
 	}
 }
 

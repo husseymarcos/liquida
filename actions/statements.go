@@ -39,8 +39,8 @@ type StatementReport struct {
 	Period          models.Period
 	Rep             models.Rep
 	Lines           []StatementLineDetail
-	Groups          []SummaryGroup
-	Adjustments     []SnapshotAdjustment
+	Groups          []models.SummaryGroup
+	Adjustments     []models.SnapshotAdjustment
 	BaseVolumeCents int64
 	Previous        *PreviousStatement
 }
@@ -85,9 +85,15 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 		return report.Lines[i].Line.ID < report.Lines[j].Line.ID
 	})
 
-	summary := ReadSummary(statement.SummaryJSON)
+	summary := statement.SummaryJSON.V
 	report.Groups = summary.Groups
+	if report.Groups == nil {
+		report.Groups = []models.SummaryGroup{}
+	}
 	report.Adjustments = summary.Adjustments
+	if report.Adjustments == nil {
+		report.Adjustments = []models.SnapshotAdjustment{}
+	}
 	report.BaseVolumeCents = summary.BaseVolumeCents
 
 	previous, err := loadPreviousStatement(ctx, statement, period)
@@ -237,12 +243,12 @@ func VerifyStatementReport(report StatementReport) error {
 	return nil
 }
 
-func legacyUngroupedTotal(lines []models.StatementLine) []SummaryGroup {
+func legacyUngroupedTotal(lines []models.StatementLine) []models.SummaryGroup {
 	var total int64
 	for _, line := range lines {
 		total += line.CommissionCents
 	}
-	return []SummaryGroup{{CommissionCents: total}}
+	return []models.SummaryGroup{{CommissionCents: total}}
 }
 
 func resolveLineDetail(line models.StatementLine, txn *models.Transaction) StatementLineDetail {

@@ -13,7 +13,10 @@ var Statement = factory.New(func(fake *factory.Faker) models.Statement {
 		CommissionCents:  int64(fake.Number(100, 50000)),
 		NetPayoutCents:   int64(fake.Number(100, 50000)),
 		IvaMode:          models.IvaNone,
-		SummaryJSON:      db.NewJSON(map[string]any{}),
-		Status:           models.StatementDraft,
+		SummaryJSON: db.NewJSON(models.StatementSummary{
+			Groups:      []models.SummaryGroup{},
+			Adjustments: []models.SnapshotAdjustment{},
+		}),
+		Status: models.StatementDraft,
 	}
 }).For("workspace", Workspace).For("period", Period).For("rep", Rep)

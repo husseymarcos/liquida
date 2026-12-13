@@ -2,7 +2,6 @@ package actions
 
 import (
 	"context"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -47,45 +46,6 @@ type UnclassifiedSubject struct {
 	GrossCents       int64   `json:"gross_cents"`
 	LastOccurredOn   string  `json:"last_occurred_on"`
 	RepIDs           []int64 `json:"rep_ids"`
-}
-
-type SummaryGroup struct {
-	Category        string `json:"category"`
-	PaymentMethod   string `json:"payment_method"`
-	LineCount       int    `json:"line_count"`
-	GrossCents      int64  `json:"gross_cents"`
-	BaseCents       int64  `json:"base_cents"`
-	CommissionCents int64  `json:"commission_cents"`
-}
-
-type StatementSummary struct {
-	Groups            []SummaryGroup       `json:"groups"`
-	BaseVolumeCents   int64                `json:"base_volume_cents"`
-	LineCount         int                  `json:"line_count"`
-	UnclassifiedCount int                  `json:"unclassified_count"`
-	Adjustments       []SnapshotAdjustment `json:"adjustments"`
-}
-
-type SnapshotAdjustment struct {
-	AmountCents  int64  `json:"amount_cents"`
-	Reason       string `json:"reason"`
-	AdjustmentID int64  `json:"adjustment_id"`
-}
-
-func ReadSummary(stored db.JSON[map[string]any]) StatementSummary {
-	var summary StatementSummary
-	if raw, err := json.Marshal(stored.V); err == nil {
-		if err := json.Unmarshal(raw, &summary); err != nil {
-			summary = StatementSummary{}
-		}
-	}
-	if summary.Groups == nil {
-		summary.Groups = []SummaryGroup{}
-	}
-	if summary.Adjustments == nil {
-		summary.Adjustments = []SnapshotAdjustment{}
-	}
-	return summary
 }
 
 type Guardrails struct {

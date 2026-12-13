@@ -210,14 +210,6 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
-	mappingMap, err := importcsv.MappingToMap(mapping)
-	if err != nil {
-		return web.Fail(err)
-	}
-	filtersMap, err := importcsv.FiltersToMap(filters)
-	if err != nil {
-		return web.Fail(err)
-	}
 
 	yearMonth := strings.TrimSpace(form.YearMonth)
 	var period models.Period
@@ -248,8 +240,8 @@ func Store(r *web.Request) *web.Response {
 		WorkspaceID:     workspace.ID,
 		Name:            form.Name,
 		SourceKind:      models.SourceKind(form.SourceKind),
-		ColumnMapJSON:   db.NewJSON(mappingMap),
-		FilterRulesJSON: db.NewJSON(filtersMap),
+		ColumnMapJSON:   db.NewJSON(mapping),
+		FilterRulesJSON: db.NewJSON(filters),
 	}
 	if err := model.Create(r, &template); err != nil {
 		if form.File != nil {
@@ -322,13 +314,10 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	mapping, err := importcsv.MappingFromMap(template.ColumnMapJSON.V)
-	if err != nil {
-		return web.Fail(err)
-	}
-	filters, err := importcsv.FiltersFromMap(template.FilterRulesJSON.V)
-	if err != nil {
-		return web.Fail(err)
+	mapping := template.ColumnMapJSON.V
+	filters := template.FilterRulesJSON.V
+	if filters.Exclude == nil {
+		filters.Exclude = []importcsv.ExclusionRule{}
 	}
 	imports, err := model.Query[models.Import]().
 		WhereEq("workspace_id", workspace.ID).
@@ -361,13 +350,10 @@ func Edit(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	mapping, err := importcsv.MappingFromMap(template.ColumnMapJSON.V)
-	if err != nil {
-		return web.Fail(err)
-	}
-	filters, err := importcsv.FiltersFromMap(template.FilterRulesJSON.V)
-	if err != nil {
-		return web.Fail(err)
+	mapping := template.ColumnMapJSON.V
+	filters := template.FilterRulesJSON.V
+	if filters.Exclude == nil {
+		filters.Exclude = []importcsv.ExclusionRule{}
 	}
 
 	return inertia.Render("ImportTemplates/Edit", inertia.Props{
@@ -403,20 +389,12 @@ func Update(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
-	mappingMap, err := importcsv.MappingToMap(mapping)
-	if err != nil {
-		return web.Fail(err)
-	}
-	filtersMap, err := importcsv.FiltersToMap(filters)
-	if err != nil {
-		return web.Fail(err)
-	}
 
 	if err := model.Update(r, &template, db.Values{
 		"name":              form.Name,
 		"source_kind":       form.SourceKind,
-		"column_map_json":   db.NewJSON(mappingMap),
-		"filter_rules_json": db.NewJSON(filtersMap),
+		"column_map_json":   db.NewJSON(mapping),
+		"filter_rules_json": db.NewJSON(filters),
 	}); err != nil {
 		return web.Fail(err)
 	}

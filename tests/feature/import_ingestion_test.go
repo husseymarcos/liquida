@@ -31,7 +31,7 @@ func closePeriodRow(t *testing.T, client *laraveltest.Client, period models.Peri
 
 func TestRegisterImportRejectsClosedPeriodAndDoesNotEnqueue(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	closePeriodRow(t, client, w.period)
 
 	var enqueued []int64
@@ -51,7 +51,7 @@ func TestRegisterImportRejectsClosedPeriodAndDoesNotEnqueue(t *testing.T) {
 
 func TestRegisterImportForYearMonthCreatesDraftPeriodAndEnqueues(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 
 	var enqueued []int64
 	enqueue := func(_ context.Context, importID int64) error {
@@ -81,7 +81,7 @@ func TestRegisterImportForYearMonthCreatesDraftPeriodAndEnqueues(t *testing.T) {
 
 func TestProcessImportRejectsClosedPeriodDirectly(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 	closePeriodRow(t, client, w.period)
 
@@ -161,8 +161,8 @@ func TestStoreWithTemplateRejectsClosedPeriod(t *testing.T) {
 		func(m *models.ImportTemplate) {
 			m.Name = "Ventas POS"
 			m.SourceKind = models.SourcePrimarySales
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 	period := client.Create(factories.Period.For("workspace", w.workspace), func(p *models.Period) {
@@ -221,8 +221,8 @@ func TestAttachImportRejectsClosedPeriod(t *testing.T) {
 		func(m *models.ImportTemplate) {
 			m.Name = "Ventas POS"
 			m.SourceKind = models.SourcePrimarySales
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 	period := client.Create(factories.Period.For("workspace", w.workspace), func(p *models.Period) {
@@ -245,7 +245,7 @@ func TestAttachImportRejectsClosedPeriod(t *testing.T) {
 
 func TestRegisterImportEnqueueFailureSurfacesImport(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 
 	boom := errors.New("queue down")
 	imp, err := actions.RegisterImport(client.Context(), w.workspace, w.template, w.period, "imports/x.csv", "ventas.csv", func(_ context.Context, _ int64) error {
@@ -265,7 +265,7 @@ func TestRegisterImportEnqueueFailureSurfacesImport(t *testing.T) {
 
 func TestProcessImportRejectsCrossWorkspaceAssociations(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 
 	foreign := client.Create(factories.Workspace)
 	foreignPeriod := client.Create(factories.Period.For("workspace", foreign), func(p *models.Period) {
@@ -304,7 +304,7 @@ func TestProcessImportRejectsCrossWorkspaceAssociations(t *testing.T) {
 
 func TestProcessImportJobRedeliveryAfterClosePreservesCompletedImport(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
@@ -332,15 +332,15 @@ func TestProcessImportJobRedeliveryAfterClosePreservesCompletedImport(t *testing
 
 func TestProcessImportRejectsForeignTemplate(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 
 	foreign := client.Create(factories.Workspace)
 	foreignTemplate := client.Create(
 		factories.ImportTemplate.For("workspace", foreign),
 		func(m *models.ImportTemplate) {
 			m.SourceKind = models.SourcePrimarySales
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 	path := "imports/foreign-template.csv"
@@ -372,7 +372,7 @@ func TestProcessImportRejectsForeignTemplate(t *testing.T) {
 
 func TestProcessImportCompletedImportIsNotReprocessed(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
@@ -417,7 +417,7 @@ func storedImportFileCount(t *testing.T, client *laraveltest.Client, workspaceID
 
 func TestProcessImportStalePendingSnapshotAfterCompletionAndClose(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	stale := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 	if stale.Status != models.ImportPending {
 		t.Fatalf("snapshot status = %q, want pending", stale.Status)
@@ -446,7 +446,7 @@ func TestProcessImportStalePendingSnapshotAfterCompletionAndClose(t *testing.T) 
 
 func TestProcessImportStalePendingSnapshotWhileOpenKeepsCompleted(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	stale := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	client.Attempt(jobs.ProcessImportJob{ImportID: stale.ID}).AssertSucceeded()
@@ -469,7 +469,7 @@ func TestProcessImportStalePendingSnapshotWhileOpenKeepsCompleted(t *testing.T) 
 
 func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 	closePeriodRow(t, client, w.period)
 
@@ -491,7 +491,7 @@ func TestProcessImportJobRejectsClosedPeriod(t *testing.T) {
 
 func TestProcessImportProcessingSnapshotAfterCompletionKeepsCompleted(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	staleProcessing := imp
@@ -518,7 +518,7 @@ func TestProcessImportProcessingSnapshotAfterCompletionKeepsCompleted(t *testing
 
 func TestProcessImportManualRetryRecoversFailedImport(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	boom := "storage temporalmente no disponible"
@@ -548,7 +548,7 @@ func TestProcessImportManualRetryRecoversFailedImport(t *testing.T) {
 
 func TestProcessImportConcurrentWorkerDoesNotOverwriteCompletedTxns(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 
 	var sb strings.Builder
 	sb.WriteString("Fecha;Vendedor;Cliente;Categoría;Método;Monto;Estado;Ref\n")

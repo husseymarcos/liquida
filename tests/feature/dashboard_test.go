@@ -18,8 +18,8 @@ func buildDashboardWorld(t *testing.T) (closeFlowWorld, models.Period, func(stri
 	t.Helper()
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
-	cfAddPlan(t, client, w, nil, "2026-01", cfPlanRules(500, []any{
-		map[string]any{"payment_method": "", "category": "Software", "rate_bps": float64(1000), "split_bps": nil},
+	cfAddPlan(t, client, w, nil, "2026-01", cfPlanRules(500, []models.PlanRateRule{
+		{Category: "Software", RateBps: 1000},
 	}))
 
 	cfAddTxn(t, client, w, w.imp, &w.ana, "Cliente A", "Software", "Tarjeta", 100000, "2026-10-01", string(models.SourcePrimarySales))

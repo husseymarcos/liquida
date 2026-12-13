@@ -16,18 +16,39 @@ const (
 	IvaNone     IvaMode = "none"
 )
 
+type PlanRateRule struct {
+	PaymentMethod string `json:"payment_method"`
+	Category      string `json:"category"`
+	RateBps       int    `json:"rate_bps"`
+	SplitBps      *int   `json:"split_bps"`
+}
+
+type PlanPromo struct {
+	PaymentMethod string `json:"payment_method"`
+	Category      string `json:"category"`
+	ExtraBps      int    `json:"extra_bps"`
+	StartDate     string `json:"start_date"`
+	EndDate       string `json:"end_date"`
+}
+
+type PlanRules struct {
+	DefaultRateBps int            `json:"default_rate_bps"`
+	RateRules      []PlanRateRule `json:"rate_rules"`
+	Promos         []PlanPromo    `json:"promos"`
+}
+
 type CommissionPlan struct {
-	ID          int64                   `json:"id"`
-	WorkspaceID int64                   `json:"workspace_id"`
-	RepID       *int64                  `json:"rep_id"`
-	Name        string                  `json:"name"`
-	ValidFrom   string                  `json:"valid_from"`
-	IvaMode     IvaMode                 `json:"iva_mode" db:",default"`
-	IvaRateBps  int                     `json:"iva_rate_bps" db:",default"`
-	SplitBps    int                     `json:"split_bps" db:",default"`
-	RulesJSON   db.JSON[map[string]any] `json:"rules_json" db:",default"`
-	CreatedAt   time.Time               `json:"created_at"`
-	UpdatedAt   time.Time               `json:"updated_at"`
+	ID          int64              `json:"id"`
+	WorkspaceID int64              `json:"workspace_id"`
+	RepID       *int64             `json:"rep_id"`
+	Name        string             `json:"name"`
+	ValidFrom   string             `json:"valid_from"`
+	IvaMode     IvaMode            `json:"iva_mode" db:",default"`
+	IvaRateBps  int                `json:"iva_rate_bps" db:",default"`
+	SplitBps    int                `json:"split_bps" db:",default"`
+	RulesJSON   db.JSON[PlanRules] `json:"rules_json" db:",default"`
+	CreatedAt   time.Time          `json:"created_at"`
+	UpdatedAt   time.Time          `json:"updated_at"`
 
 	Workspace  *Workspace  `json:"workspace,omitzero" model:"belongs_to"`
 	Rep        *Rep        `json:"rep,omitzero" model:"belongs_to"`

@@ -15,21 +15,21 @@ import (
 )
 
 type statementProp struct {
-	StatementID      int64                        `json:"statement_id"`
-	YearMonth        string                       `json:"year_month"`
-	PeriodLabel      string                       `json:"period_label"`
-	PeriodStatus     string                       `json:"period_status"`
-	GrossVolumeCents int64                        `json:"gross_volume_cents"`
-	CommissionCents  int64                        `json:"commission_cents"`
-	AdjustmentsCents int64                        `json:"adjustments_cents"`
-	NetPayoutCents   int64                        `json:"net_payout_cents"`
-	IvaMode          models.IvaMode               `json:"iva_mode"`
-	IvaLabel         string                       `json:"iva_label"`
-	Groups           []actions.SummaryGroup       `json:"groups"`
-	Adjustments      []actions.SnapshotAdjustment `json:"adjustments"`
-	HasPDF           bool                         `json:"has_pdf"`
-	AuditURL         string                       `json:"audit_url"`
-	PdfURL           string                       `json:"pdf_url"`
+	StatementID      int64                       `json:"statement_id"`
+	YearMonth        string                      `json:"year_month"`
+	PeriodLabel      string                      `json:"period_label"`
+	PeriodStatus     string                      `json:"period_status"`
+	GrossVolumeCents int64                       `json:"gross_volume_cents"`
+	CommissionCents  int64                       `json:"commission_cents"`
+	AdjustmentsCents int64                       `json:"adjustments_cents"`
+	NetPayoutCents   int64                       `json:"net_payout_cents"`
+	IvaMode          models.IvaMode              `json:"iva_mode"`
+	IvaLabel         string                      `json:"iva_label"`
+	Groups           []models.SummaryGroup       `json:"groups"`
+	Adjustments      []models.SnapshotAdjustment `json:"adjustments"`
+	HasPDF           bool                        `json:"has_pdf"`
+	AuditURL         string                      `json:"audit_url"`
+	PdfURL           string                      `json:"pdf_url"`
 }
 
 type historyProp struct {

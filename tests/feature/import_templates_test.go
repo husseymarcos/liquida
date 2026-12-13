@@ -13,6 +13,7 @@ import (
 	"go.laravel.com/webtest"
 
 	"app/database/factories"
+	"app/internal/importcsv"
 	"app/jobs"
 	"app/models"
 	"app/tests"
@@ -56,12 +57,16 @@ func latamMappingJSON() string {
 		`"status":"Estado","external_ref":"Ref"}`
 }
 
-func latamMappingMap() map[string]any {
-	return map[string]any{
-		"date": "Fecha", "rep_code": "Vendedor", "client_name": "Cliente",
-		"category": "Categoría", "payment_method": "Método", "gross_amount": "Monto",
-		"status": "Estado", "external_ref": "Ref",
+func latamMapping() importcsv.ColumnMapping {
+	return importcsv.ColumnMapping{
+		Date: "Fecha", RepCode: "Vendedor", ClientName: "Cliente",
+		Category: "Categoría", PaymentMethod: "Método", GrossAmount: "Monto",
+		Status: "Estado", ExternalRef: "Ref",
 	}
+}
+
+func emptyExclusions() importcsv.FilterRules {
+	return importcsv.FilterRules{Exclude: []importcsv.ExclusionRule{}}
 }
 
 const latamUploadCSV = "Fecha;Vendedor;Cliente;Categoría;Método;Monto;Estado;Ref\n" +
@@ -174,12 +179,11 @@ func TestCreateTemplateSavesMappingAndFilters(t *testing.T) {
 	if err != nil {
 		t.Fatalf("saved template not found: %v", err)
 	}
-	if template.ColumnMapJSON.V["gross_amount"] != "Monto" || template.ColumnMapJSON.V["date"] != "Fecha" {
-		t.Errorf("column map = %v", template.ColumnMapJSON.V)
+	if template.ColumnMapJSON.V.GrossAmount != "Monto" || template.ColumnMapJSON.V.Date != "Fecha" {
+		t.Errorf("column map = %+v", template.ColumnMapJSON.V)
 	}
-	rules, ok := template.FilterRulesJSON.V["exclude"].([]any)
-	if !ok || len(rules) != 1 {
-		t.Errorf("filter rules = %v, want one DEMO exclusion", template.FilterRulesJSON.V)
+	if rules := template.FilterRulesJSON.V.Exclude; len(rules) != 1 || rules[0].Field != "status" || rules[0].Operator != "eq" || rules[0].Value != "DEMO" {
+		t.Errorf("filter rules = %+v, want one DEMO exclusion", template.FilterRulesJSON.V)
 	}
 	client.AssertDatabaseCount("imports", 0)
 }
@@ -234,8 +238,8 @@ func TestOneClickReuploadQueuesProcessImportJob(t *testing.T) {
 		func(m *models.ImportTemplate) {
 			m.Name = "Ventas POS"
 			m.SourceKind = models.SourcePrimarySales
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 	period := client.Create(factories.Period.For("workspace", w.workspace),
@@ -330,8 +334,8 @@ func TestUpdateAndDeleteTemplateAndImportsIndex(t *testing.T) {
 		factories.ImportTemplate.For("workspace", w.workspace),
 		func(m *models.ImportTemplate) {
 			m.Name = "Nombre viejo"
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 	period := client.Create(factories.Period.For("workspace", w.workspace))
@@ -371,8 +375,8 @@ func TestUpdateAndDeleteTemplateAndImportsIndex(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if updated.Name != "Nombre nuevo" || updated.ColumnMapJSON.V["gross_amount"] != "Importe" {
-		t.Errorf("updated template = %+v map=%v", updated, updated.ColumnMapJSON.V)
+	if updated.Name != "Nombre nuevo" || updated.ColumnMapJSON.V.GrossAmount != "Importe" {
+		t.Errorf("updated template = %+v map=%+v", updated, updated.ColumnMapJSON.V)
 	}
 
 	client.ActingAs(&w.owner).

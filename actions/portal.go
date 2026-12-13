@@ -12,19 +12,19 @@ import (
 )
 
 type PortalStatement struct {
-	StatementID      int64                `json:"statement_id"`
-	YearMonth        string               `json:"year_month"`
-	PeriodLabel      string               `json:"period_label"`
-	PeriodStatus     string               `json:"period_status"`
-	GrossVolumeCents int64                `json:"gross_volume_cents"`
-	CommissionCents  int64                `json:"commission_cents"`
-	AdjustmentsCents int64                `json:"adjustments_cents"`
-	NetPayoutCents   int64                `json:"net_payout_cents"`
-	IvaMode          models.IvaMode       `json:"iva_mode"`
-	IvaLabel         string               `json:"iva_label"`
-	Groups           []SummaryGroup       `json:"groups"`
-	Adjustments      []SnapshotAdjustment `json:"adjustments"`
-	HasPDF           bool                 `json:"has_pdf"`
+	StatementID      int64                       `json:"statement_id"`
+	YearMonth        string                      `json:"year_month"`
+	PeriodLabel      string                      `json:"period_label"`
+	PeriodStatus     string                      `json:"period_status"`
+	GrossVolumeCents int64                       `json:"gross_volume_cents"`
+	CommissionCents  int64                       `json:"commission_cents"`
+	AdjustmentsCents int64                       `json:"adjustments_cents"`
+	NetPayoutCents   int64                       `json:"net_payout_cents"`
+	IvaMode          models.IvaMode              `json:"iva_mode"`
+	IvaLabel         string                      `json:"iva_label"`
+	Groups           []models.SummaryGroup       `json:"groups"`
+	Adjustments      []models.SnapshotAdjustment `json:"adjustments"`
+	HasPDF           bool                        `json:"has_pdf"`
 }
 
 type PortalHistoryItem struct {
@@ -171,7 +171,13 @@ func LoadPortalData(ctx context.Context, rep models.Rep) (PortalData, error) {
 }
 
 func toPortalStatement(stmt models.Statement, period models.Period) PortalStatement {
-	summary := ReadSummary(stmt.SummaryJSON)
+	summary := stmt.SummaryJSON.V
+	if summary.Groups == nil {
+		summary.Groups = []models.SummaryGroup{}
+	}
+	if summary.Adjustments == nil {
+		summary.Adjustments = []models.SnapshotAdjustment{}
+	}
 	hasPDF := stmt.PdfPath != nil && strings.TrimSpace(*stmt.PdfPath) != ""
 	return PortalStatement{
 		StatementID:      stmt.ID,
