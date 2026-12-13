@@ -15,18 +15,33 @@ import (
 	"app/models"
 )
 
-func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, error) {
-	report := Guardrails{
+func emptyGuardrails() Guardrails {
+	return Guardrails{
 		MissingPlanRepIDs: []int64{},
 		Warnings:          []GuardrailWarning{},
 		Unclassified:      []UnclassifiedSubject{},
 	}
+}
 
-	in, err := loadPeriodInputs(ctx, period)
+func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, error) {
+	snap, err := loadPeriodSnapshot(ctx, period)
+	if err != nil {
+		return emptyGuardrails(), err
+	}
+	return snap.guardrails, nil
+}
+
+// computeGuardrails derives the close-readiness report from an already
+// loaded snapshot: calculation inputs plus statements and their lines.
+func computeGuardrails(in periodInputs, statements []models.Statement, linesByStatement map[int64][]models.StatementLine) (Guardrails, error) {
+	report := emptyGuardrails()
+
+	var err error
+	report.MissingPlanRepIDs, err = in.missingPlanRepIDs()
 	if err != nil {
 		return report, err
 	}
-	analysis := analyzeTransactions(in.txns, in.categorizer)
+	analysis := analyzeTransactions(in.txns, in.categorizer, len(report.MissingPlanRepIDs))
 	report.Unclassified = analysis.inbox
 	report.UnclassifiedCount = analysis.unclassifiedCount
 	report.PrimaryMaxDate = analysis.primaryMax
@@ -34,44 +49,17 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	report.HasPrimary = analysis.hasPrimary
 	report.HasSecondary = analysis.hasSecondary
 	report.UnassignedCount = analysis.unassigned
+	report.Warnings = analysis.warnings
 
-	report.MissingPlanRepIDs, err = in.missingPlanRepIDs()
-	if err != nil {
-		return report, err
-	}
-	report.Warnings = periodWarnings(analysis, len(report.MissingPlanRepIDs))
-
-	statements, err := model.Query[models.Statement]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereEq("period_id", period.ID).
-		OrderBy("rep_id").
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
 	report.HasStatements = len(statements) > 0
 	if len(statements) == 0 {
 		report.Stale = len(in.repIDs()) > 0
 		return report, nil
 	}
 
-	stmtIDs := make([]int64, len(statements))
 	repHasStatement := map[int64]bool{}
-	for i, stmt := range statements {
-		stmtIDs[i] = stmt.ID
+	for _, stmt := range statements {
 		repHasStatement[stmt.RepID] = true
-	}
-	lines, err := model.Query[models.StatementLine]().
-		WhereEq("workspace_id", period.WorkspaceID).
-		WhereIn("statement_id", stmtIDs).
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
-	linesByStatement := map[int64][]models.StatementLine{}
-	for _, line := range lines {
-		linesByStatement[line.StatementID] = append(linesByStatement[line.StatementID], line)
 	}
 
 	adjByRep := map[int64]int64{}
