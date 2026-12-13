@@ -183,7 +183,7 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 
 	updated, err := model.Query[models.Import]().
 		WhereEq("id", imp.ID).
-		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing}).
+		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing, models.ImportFailed}).
 		Update(ctx, db.Values{"status": models.ImportProcessing, "error_message": nil})
 	if err != nil {
 		return err
@@ -320,7 +320,7 @@ func markImportCompleted(ctx context.Context, imp *models.Import, result importc
 func markImportFailed(ctx context.Context, imp *models.Import, message string) error {
 	_, err := model.Query[models.Import]().
 		WhereEq("id", imp.ID).
-		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing}).
+		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing, models.ImportFailed}).
 		Update(ctx, db.Values{
 			"status":        models.ImportFailed,
 			"row_count":     0,

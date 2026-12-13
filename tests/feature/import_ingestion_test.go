@@ -7,6 +7,7 @@ import (
 	"net/url"
 	"strings"
 	"testing"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/laraveltest"
@@ -512,5 +513,101 @@ func TestProcessImportProcessingSnapshotAfterCompletionKeepsCompleted(t *testing
 	}
 	if count != 3 {
 		t.Errorf("transactions = %d, want 3 intact", count)
+	}
+}
+
+func TestProcessImportManualRetryRecoversFailedImport(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
+
+	boom := "storage temporalmente no disponible"
+	failed := imp
+	if err := model.Update(client.Context(), &failed, db.Values{
+		"status":        models.ImportFailed,
+		"error_message": &boom,
+	}); err != nil {
+		t.Fatalf("mark failed: %v", err)
+	}
+
+	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
+
+	updated := findImport(t, client, imp.ID)
+	if updated.Status != models.ImportCompleted || updated.RowCount != 3 {
+		t.Errorf("after manual retry = status %q rows %d, want completed/3", updated.Status, updated.RowCount)
+	}
+	count, err := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Errorf("transactions = %d, want 3", count)
+	}
+}
+
+func TestProcessImportConcurrentWorkerDoesNotOverwriteCompletedTxns(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+
+	var sb strings.Builder
+	sb.WriteString("Fecha;Vendedor;Cliente;Categoría;Método;Monto;Estado;Ref\n")
+	for i := 0; i < 1000000; i++ {
+		sb.WriteString("05/10/2026;ANDI;Cliente;Bebidas;Tarjeta;100,00;confirmada;F-X\n")
+	}
+	imp := w.addImport(t, client, "grande.csv", sb.String())
+
+	staleProcessing := imp
+	staleProcessing.Status = models.ImportProcessing
+	errCh := make(chan error, 1)
+	go func() {
+		errCh <- actions.ProcessImport(db.Concurrent(client.Context()), staleProcessing)
+	}()
+
+	deadline := time.Now().Add(60 * time.Second)
+	for {
+		current := findImport(t, client, imp.ID)
+		if current.Status == models.ImportProcessing {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("second worker never entered processing, status = %q", current.Status)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+
+	var sentinelIDs []int64
+	for i := 0; i < 3; i++ {
+		txn := client.Create(
+			factories.Transaction.For("workspace", w.workspace).For("period", w.period).For("import", imp),
+			func(m *models.Transaction) {
+				m.RepID = &w.repAndi.ID
+				m.ClientName = fmt.Sprintf("Sentinel %d", i)
+				m.GrossCents = 777
+				m.OccurredOn = cfDate(t, "2026-10-05")
+				m.SourceKind = models.SourcePrimarySales
+			},
+		)
+		sentinelIDs = append(sentinelIDs, txn.ID)
+	}
+	if err := model.Update(client.Context(), &imp, db.Values{"status": models.ImportCompleted, "row_count": 3}); err != nil {
+		t.Fatalf("simulate first worker completion: %v", err)
+	}
+
+	if err := <-errCh; err != nil {
+		t.Fatalf("second worker ProcessImport = %v, want nil (already completed)", err)
+	}
+	for _, id := range sentinelIDs {
+		if _, err := model.Find[models.Transaction](client.Context(), id); err != nil {
+			t.Errorf("sentinel transaction %d overwritten by second worker: %v", id, err)
+		}
+	}
+	count, err := model.Query[models.Transaction]().
+		WhereEq("import_id", imp.ID).Count(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if count != 3 {
+		t.Errorf("transactions = %d, want 3 sentinel rows intact", count)
 	}
 }
