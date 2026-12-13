@@ -16,6 +16,9 @@ var CommissionPlan = factory.New(func(fake *factory.Faker) models.CommissionPlan
 		IvaMode:    models.IvaMode(fake.Pick("included", "excluded", "none")),
 		IvaRateBps: fake.Pick(0, 2100),
 		SplitBps:   10000,
-		RulesJSON:  db.NewJSON(map[string]any{}),
+		RulesJSON: db.NewJSON(models.PlanRules{
+			RateRules: []models.PlanRateRule{},
+			Promos:    []models.PlanPromo{},
+		}),
 	}
 }).For("workspace", Workspace)

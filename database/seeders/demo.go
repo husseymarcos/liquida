@@ -12,6 +12,7 @@ import (
 
 	"app/actions"
 	"app/database/factories"
+	"app/internal/importcsv"
 	"app/models"
 )
 
@@ -95,16 +96,16 @@ func demo(ctx context.Context, user models.User) error {
 	template, err := factories.ImportTemplate.For("workspace", workspace).Create(ctx, func(t *models.ImportTemplate) {
 		t.Name = "Ventas ERP"
 		t.SourceKind = models.SourcePrimarySales
-		t.ColumnMapJSON = db.NewJSON(map[string]any{
-			"date":           "Fecha",
-			"rep_code":       "Vendedor",
-			"client_name":    "Cliente",
-			"category":       "Rubro",
-			"payment_method": "Medio de pago",
-			"gross_amount":   "Monto",
-			"status":         "Estado",
+		t.ColumnMapJSON = db.NewJSON(importcsv.ColumnMapping{
+			Date:          "Fecha",
+			RepCode:       "Vendedor",
+			ClientName:    "Cliente",
+			Category:      "Rubro",
+			PaymentMethod: "Medio de pago",
+			GrossAmount:   "Monto",
+			Status:        "Estado",
 		})
-		t.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+		t.FilterRulesJSON = db.NewJSON(importcsv.FilterRules{Exclude: []importcsv.ExclusionRule{}})
 	})
 	if err != nil {
 		return err
@@ -121,15 +122,15 @@ func demo(ctx context.Context, user models.User) error {
 }
 
 func demoPlans(ctx context.Context, workspace models.Workspace, topRep models.Rep) error {
-	base := map[string]any{
-		"default_rate_bps": 300,
-		"rate_rules": []any{
-			map[string]any{"payment_method": "", "category": "Software", "rate_bps": 600, "split_bps": nil},
-			map[string]any{"payment_method": "", "category": "Servicios", "rate_bps": 450, "split_bps": nil},
-			map[string]any{"payment_method": "Efectivo", "category": "", "rate_bps": 250, "split_bps": nil},
+	base := models.PlanRules{
+		DefaultRateBps: 300,
+		RateRules: []models.PlanRateRule{
+			{Category: "Software", RateBps: 600},
+			{Category: "Servicios", RateBps: 450},
+			{PaymentMethod: "Efectivo", RateBps: 250},
 		},
-		"promos": []any{
-			map[string]any{"payment_method": "", "category": "Hardware", "extra_bps": 100, "start_date": "2026-11-15", "end_date": "2026-11-30"},
+		Promos: []models.PlanPromo{
+			{Category: "Hardware", ExtraBps: 100, StartDate: "2026-11-15", EndDate: "2026-11-30"},
 		},
 	}
 	if _, err := factories.CommissionPlan.For("workspace", workspace).Create(ctx, func(p *models.CommissionPlan) {
@@ -143,12 +144,12 @@ func demoPlans(ctx context.Context, workspace models.Workspace, topRep models.Re
 		return err
 	}
 
-	senior := map[string]any{
-		"default_rate_bps": 400,
-		"rate_rules": []any{
-			map[string]any{"payment_method": "", "category": "Software", "rate_bps": 700, "split_bps": nil},
+	senior := models.PlanRules{
+		DefaultRateBps: 400,
+		RateRules: []models.PlanRateRule{
+			{Category: "Software", RateBps: 700},
 		},
-		"promos": []any{},
+		Promos: []models.PlanPromo{},
 	}
 	_, err := factories.CommissionPlan.For("workspace", workspace).Create(ctx, func(p *models.CommissionPlan) {
 		p.RepID = &topRep.ID

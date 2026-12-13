@@ -5,6 +5,7 @@ import (
 	"strings"
 
 	"go.laravel.com/auth"
+	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/validation"
@@ -16,7 +17,7 @@ import (
 	"app/models"
 )
 
-type RateRuleInput actions.PlanRateRule
+type RateRuleInput models.PlanRateRule
 
 func (f *RateRuleInput) Rules() validation.Rules {
 	return validation.For(f,
@@ -27,7 +28,7 @@ func (f *RateRuleInput) Rules() validation.Rules {
 	)
 }
 
-type PromoInput actions.PlanPromo
+type PromoInput models.PlanPromo
 
 func (f *PromoInput) Rules() validation.Rules {
 	return validation.For(f,
@@ -108,7 +109,7 @@ type planProp struct {
 }
 
 func toProp(plan models.CommissionPlan) planProp {
-	rules := actions.ReadPlanRules(plan.RulesJSON)
+	rules := plan.RulesJSON.V
 
 	prop := planProp{
 		ID:             plan.ID,
@@ -216,20 +217,16 @@ func checkPlanSemantics(r *web.Request, workspace models.Workspace, form PlanFor
 }
 
 func applyForm(plan *models.CommissionPlan, form PlanForm) *web.Response {
-	rules := actions.PlanRules{
+	rules := models.PlanRules{
 		DefaultRateBps: form.DefaultRateBps,
-		RateRules:      make([]actions.PlanRateRule, len(form.RateRules)),
-		Promos:         make([]actions.PlanPromo, len(form.Promos)),
+		RateRules:      make([]models.PlanRateRule, len(form.RateRules)),
+		Promos:         make([]models.PlanPromo, len(form.Promos)),
 	}
 	for i, rule := range form.RateRules {
-		rules.RateRules[i] = actions.PlanRateRule(rule)
+		rules.RateRules[i] = models.PlanRateRule(rule)
 	}
 	for i, promo := range form.Promos {
-		rules.Promos[i] = actions.PlanPromo(promo)
-	}
-	rulesJSON, err := rules.JSON()
-	if err != nil {
-		return web.Fail(err)
+		rules.Promos[i] = models.PlanPromo(promo)
 	}
 
 	plan.Name = form.Name
@@ -238,7 +235,7 @@ func applyForm(plan *models.CommissionPlan, form PlanForm) *web.Response {
 	plan.IvaMode = form.IvaMode
 	plan.IvaRateBps = form.IvaRateBps
 	plan.SplitBps = form.SplitBps
-	plan.RulesJSON = rulesJSON
+	plan.RulesJSON = db.NewJSON(rules)
 
 	if err := actions.EnginePlan(*plan).Validate(); err != nil {
 		return web.Invalid("name", "El plan no se puede calcular con estas tasas, reparto o promociones. Revisalos.")

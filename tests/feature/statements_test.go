@@ -22,7 +22,7 @@ import (
 	"app/tests"
 )
 
-func stAddPlan(t *testing.T, client *laraveltest.Client, w closeFlowWorld, repID *int64, ivaMode models.IvaMode, ivaRateBps int, rules map[string]any) models.CommissionPlan {
+func stAddPlan(t *testing.T, client *laraveltest.Client, w closeFlowWorld, repID *int64, ivaMode models.IvaMode, ivaRateBps int, rules models.PlanRules) models.CommissionPlan {
 	t.Helper()
 	return client.Create(factories.CommissionPlan.For("workspace", w.fix.workspace), func(p *models.CommissionPlan) {
 		p.RepID = repID
@@ -35,17 +35,17 @@ func stAddPlan(t *testing.T, client *laraveltest.Client, w closeFlowWorld, repID
 	})
 }
 
-func stPlanRules(defaultBps int, rateRules, promos []any) map[string]any {
+func stPlanRules(defaultBps int, rateRules []models.PlanRateRule, promos []models.PlanPromo) models.PlanRules {
 	if rateRules == nil {
-		rateRules = []any{}
+		rateRules = []models.PlanRateRule{}
 	}
 	if promos == nil {
-		promos = []any{}
+		promos = []models.PlanPromo{}
 	}
-	return map[string]any{
-		"default_rate_bps": float64(defaultBps),
-		"rate_rules":       rateRules,
-		"promos":           promos,
+	return models.PlanRules{
+		DefaultRateBps: defaultBps,
+		RateRules:      rateRules,
+		Promos:         promos,
 	}
 }
 
@@ -54,8 +54,8 @@ func stBuildWorld(t *testing.T, client *laraveltest.Client) (closeFlowWorld, mod
 	w := buildCloseFlowWorld(t, client)
 
 	stAddPlan(t, client, w, &w.ana.ID, models.IvaExcluded, 2100, stPlanRules(500,
-		[]any{map[string]any{"payment_method": "", "category": "Bebidas", "rate_bps": float64(1000), "split_bps": nil}},
-		[]any{map[string]any{"payment_method": "Tarjeta", "category": "", "extra_bps": float64(100), "start_date": "2026-10-01", "end_date": "2026-10-31"}},
+		[]models.PlanRateRule{{Category: "Bebidas", RateBps: 1000}},
+		[]models.PlanPromo{{PaymentMethod: "Tarjeta", ExtraBps: 100, StartDate: "2026-10-01", EndDate: "2026-10-31"}},
 	))
 	stAddPlan(t, client, w, &w.beto.ID, models.IvaIncluded, 2100, stPlanRules(400, nil, nil))
 

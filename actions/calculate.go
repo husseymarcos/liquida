@@ -3,7 +3,6 @@ package actions
 import (
 	"context"
 	"database/sql"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"sort"
@@ -261,9 +260,9 @@ func CalculatePeriod(ctx context.Context, period models.Period) error {
 }
 
 func persistStatement(tx context.Context, period models.Period, result repCalculation) error {
-	groups := make([]SummaryGroup, len(result.engine.Groups))
+	groups := make([]models.SummaryGroup, len(result.engine.Groups))
 	for i, g := range result.engine.Groups {
-		groups[i] = SummaryGroup{
+		groups[i] = models.SummaryGroup{
 			Category:        g.Category,
 			PaymentMethod:   g.PaymentMethod,
 			LineCount:       g.LineCount,
@@ -272,24 +271,21 @@ func persistStatement(tx context.Context, period models.Period, result repCalcul
 			CommissionCents: g.CommissionCents,
 		}
 	}
-	summaryAdjs := make([]SnapshotAdjustment, len(result.adjs))
+	summaryAdjs := make([]models.SnapshotAdjustment, len(result.adjs))
 	for i, adj := range result.adjs {
-		summaryAdjs[i] = SnapshotAdjustment{
+		summaryAdjs[i] = models.SnapshotAdjustment{
 			AmountCents:  adj.AmountCents,
 			Reason:       adj.Reason,
 			AdjustmentID: adj.ID,
 		}
 	}
-	summaryJSON, err := summaryToJSON(StatementSummary{
+	summaryJSON := db.NewJSON(models.StatementSummary{
 		Groups:            groups,
 		BaseVolumeCents:   result.engine.BaseVolumeCents,
 		LineCount:         len(result.lines),
 		UnclassifiedCount: result.engine.UnclassifiedCount,
 		Adjustments:       summaryAdjs,
 	})
-	if err != nil {
-		return err
-	}
 
 	planID := result.planID
 	stmt := models.Statement{
@@ -345,22 +341,4 @@ func persistStatement(tx context.Context, period models.Period, result repCalcul
 		}
 	}
 	return nil
-}
-
-func summaryToJSON(summary StatementSummary) (db.JSON[map[string]any], error) {
-	if summary.Groups == nil {
-		summary.Groups = []SummaryGroup{}
-	}
-	if summary.Adjustments == nil {
-		summary.Adjustments = []SnapshotAdjustment{}
-	}
-	raw, err := json.Marshal(summary)
-	if err != nil {
-		return db.JSON[map[string]any]{}, err
-	}
-	var asMap map[string]any
-	if err := json.Unmarshal(raw, &asMap); err != nil {
-		return db.JSON[map[string]any]{}, err
-	}
-	return db.NewJSON(asMap), nil
 }

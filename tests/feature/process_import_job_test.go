@@ -11,6 +11,7 @@ import (
 	"go.laravel.com/storage"
 
 	"app/database/factories"
+	"app/internal/importcsv"
 	"app/jobs"
 	"app/models"
 	"app/tests"
@@ -24,7 +25,7 @@ type jobWorld struct {
 	counter   int
 }
 
-func buildJobWorld(t *testing.T, client *laraveltest.Client, filters map[string]any) jobWorld {
+func buildJobWorld(t *testing.T, client *laraveltest.Client, filters importcsv.FilterRules) jobWorld {
 	t.Helper()
 
 	w := jobWorld{}
@@ -37,7 +38,7 @@ func buildJobWorld(t *testing.T, client *laraveltest.Client, filters map[string]
 		factories.ImportTemplate.For("workspace", w.workspace),
 		func(m *models.ImportTemplate) {
 			m.SourceKind = models.SourcePrimarySales
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
 			m.FilterRulesJSON = db.NewJSON(filters)
 		},
 	)
@@ -75,12 +76,10 @@ func findImport(t *testing.T, client *laraveltest.Client, id int64) models.Impor
 
 func TestProcessImportJobParsesLATAMAmountsAndExclusionFilters(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{
-		"exclude": []any{
-			map[string]any{"field": "status", "operator": "eq", "value": "DEMO"},
-			map[string]any{"field": "status", "operator": "neq", "value": "confirmada"},
-		},
-	})
+	w := buildJobWorld(t, client, importcsv.FilterRules{Exclude: []importcsv.ExclusionRule{
+		{Field: "status", Operator: "eq", Value: "DEMO"},
+		{Field: "status", Operator: "neq", Value: "confirmada"},
+	}})
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
@@ -124,7 +123,7 @@ const usUploadCSV = "Fecha,Vendedor,Cliente,Categoría,Método,Monto,Estado,Ref\
 
 func TestProcessImportJobParsesUSAmounts(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "sales.csv", usUploadCSV)
 
 	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
@@ -155,7 +154,7 @@ func TestProcessImportJobParsesUSAmounts(t *testing.T) {
 
 func TestProcessImportJobReportsMalformedRowsAndPersistsNothing(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 
 	csvText := "Fecha;Vendedor;Cliente;Categoría;Método;Monto;Estado;Ref\n" +
 		"05/10/2026;ANDI;Cliente OK;Bebidas;Tarjeta;1.234,56;confirmada;F-1\n" +
@@ -190,7 +189,7 @@ func TestProcessImportJobReportsMalformedRowsAndPersistsNothing(t *testing.T) {
 
 func TestProcessImportJobIsIdempotentOnRetry(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
+	w := buildJobWorld(t, client, emptyExclusions())
 	imp := w.addImport(t, client, "ventas.csv", latamUploadCSV)
 
 	client.Attempt(jobs.ProcessImportJob{ImportID: imp.ID}).AssertSucceeded()
@@ -209,14 +208,14 @@ func TestProcessImportJobIsIdempotentOnRetry(t *testing.T) {
 
 func TestProcessImportJobFailsWhenMappedColumnMissing(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
-	w := buildJobWorld(t, client, map[string]any{"exclude": []any{}})
-	badMapping := latamMappingMap()
-	badMapping["gross_amount"] = "Monto inexistente"
+	w := buildJobWorld(t, client, emptyExclusions())
+	badMapping := latamMapping()
+	badMapping.GrossAmount = "Monto inexistente"
 	template := client.Create(
 		factories.ImportTemplate.For("workspace", w.workspace),
 		func(m *models.ImportTemplate) {
 			m.ColumnMapJSON = db.NewJSON(badMapping)
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 	w.template = template

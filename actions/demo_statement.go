@@ -29,7 +29,7 @@ var demoSales = []demoSale{
 	{"2026-12-17", "FC-A-10339", "Agro Litoral", "Hardware", "Transferencia", 4_070_000, 400, 0},
 }
 
-var demoAdjustments = []SnapshotAdjustment{
+var demoAdjustments = []models.SnapshotAdjustment{
 	{AmountCents: 2_000_000, Reason: "Premio por superar el objetivo de diciembre"},
 }
 
@@ -46,7 +46,7 @@ func DemoStatementReport() (StatementReport, error) {
 		},
 	}
 
-	groups := map[[2]string]*SummaryGroup{}
+	groups := map[[2]string]*models.SummaryGroup{}
 	var gross, commission int64
 	for _, sale := range demoSales {
 		base := sale.grossPesos * 100
@@ -71,7 +71,7 @@ func DemoStatementReport() (StatementReport, error) {
 
 		key := [2]string{sale.category, sale.method}
 		if groups[key] == nil {
-			groups[key] = &SummaryGroup{Category: sale.category, PaymentMethod: sale.method}
+			groups[key] = &models.SummaryGroup{Category: sale.category, PaymentMethod: sale.method}
 		}
 		groups[key].LineCount++
 		groups[key].GrossCents += base

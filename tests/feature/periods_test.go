@@ -75,18 +75,18 @@ func cfDate(t *testing.T, s string) date.Date {
 	return d
 }
 
-func cfPlanRules(defaultBps int, rateRules []any) map[string]any {
+func cfPlanRules(defaultBps int, rateRules []models.PlanRateRule) models.PlanRules {
 	if rateRules == nil {
-		rateRules = []any{}
+		rateRules = []models.PlanRateRule{}
 	}
-	return map[string]any{
-		"default_rate_bps": float64(defaultBps),
-		"rate_rules":       rateRules,
-		"promos":           []any{},
+	return models.PlanRules{
+		DefaultRateBps: defaultBps,
+		RateRules:      rateRules,
+		Promos:         []models.PlanPromo{},
 	}
 }
 
-func cfAddPlan(t *testing.T, client *laraveltest.Client, w closeFlowWorld, repID *int64, validFrom string, rules map[string]any) models.CommissionPlan {
+func cfAddPlan(t *testing.T, client *laraveltest.Client, w closeFlowWorld, repID *int64, validFrom string, rules models.PlanRules) models.CommissionPlan {
 	t.Helper()
 	return client.Create(factories.CommissionPlan.For("workspace", w.fix.workspace), func(p *models.CommissionPlan) {
 		p.RepID = repID
@@ -327,8 +327,8 @@ func TestCalculateEndpointQueuesCalculatePeriodJob(t *testing.T) {
 func TestUnclassifiedTaggingSavesRuleAndRecalcAppliesCategoryRate(t *testing.T) {
 	client := tests.New(t)
 	w := buildCloseFlowWorld(t, client)
-	cfAddPlan(t, client, w, &w.ana.ID, "2026-01", cfPlanRules(500, []any{
-		map[string]any{"payment_method": "", "category": "Bebidas", "rate_bps": float64(1000), "split_bps": nil},
+	cfAddPlan(t, client, w, &w.ana.ID, "2026-01", cfPlanRules(500, []models.PlanRateRule{
+		{Category: "Bebidas", RateBps: 1000},
 	}))
 	txn := cfAddTxn(t, client, w, w.imp, &w.ana, "Misterio SA", "", "Tarjeta", 100000, "2026-10-05", string(models.SourcePrimarySales))
 	tagURL := w.periodsURL(fmt.Sprintf("/%d/unclassified-tags", w.period.ID))
@@ -610,8 +610,8 @@ func TestAttachImportToPeriodProcessesIntoThatPeriod(t *testing.T) {
 		func(m *models.ImportTemplate) {
 			m.Name = "Ventas POS"
 			m.SourceKind = models.SourcePrimarySales
-			m.ColumnMapJSON = db.NewJSON(latamMappingMap())
-			m.FilterRulesJSON = db.NewJSON(map[string]any{"exclude": []any{}})
+			m.ColumnMapJSON = db.NewJSON(latamMapping())
+			m.FilterRulesJSON = db.NewJSON(emptyExclusions())
 		},
 	)
 

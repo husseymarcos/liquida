@@ -9,7 +9,6 @@ package importcsv
 import (
 	"bufio"
 	"encoding/csv"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -597,60 +596,4 @@ func TruncateRunes(s string, n int) string {
 		cut++
 	}
 	return s
-}
-
-func MappingFromMap(v map[string]any) (ColumnMapping, error) {
-	var mapping ColumnMapping
-	if err := decodeMap(v, &mapping); err != nil {
-		return mapping, err
-	}
-	return mapping, nil
-}
-
-func FiltersFromMap(v map[string]any) (FilterRules, error) {
-	var filters FilterRules
-	if err := decodeMap(v, &filters); err != nil {
-		return filters, err
-	}
-	if filters.Exclude == nil {
-		filters.Exclude = []ExclusionRule{}
-	}
-	return filters, nil
-}
-
-func MappingToMap(mapping ColumnMapping) (map[string]any, error) {
-	return encodeMap(mapping)
-}
-
-func FiltersToMap(filters FilterRules) (map[string]any, error) {
-	if filters.Exclude == nil {
-		filters.Exclude = []ExclusionRule{}
-	}
-	return encodeMap(filters)
-}
-
-func decodeMap(v map[string]any, into any) error {
-	if v == nil {
-		return nil
-	}
-	data, err := json.Marshal(v)
-	if err != nil {
-		return err
-	}
-	return json.Unmarshal(data, into)
-}
-
-func encodeMap(v any) (map[string]any, error) {
-	data, err := json.Marshal(v)
-	if err != nil {
-		return nil, err
-	}
-	var out map[string]any
-	if err := json.Unmarshal(data, &out); err != nil {
-		return nil, err
-	}
-	if out == nil {
-		out = map[string]any{}
-	}
-	return out, nil
 }

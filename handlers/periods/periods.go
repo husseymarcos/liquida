@@ -106,7 +106,7 @@ type statementProp struct {
 	Status           models.StatementStatus `json:"status"`
 	StatusLabel      string                 `json:"status_label"`
 	HasPDF           bool                   `json:"has_pdf"`
-	Groups           []actions.SummaryGroup `json:"groups"`
+	Groups           []models.SummaryGroup  `json:"groups"`
 	Lines            []lineProp             `json:"lines"`
 }
 
@@ -349,6 +349,10 @@ func Show(r *web.Request) *web.Response {
 			repName = stmt.Rep.Name
 			repCode = stmt.Rep.Code
 		}
+		groups := stmt.SummaryJSON.V.Groups
+		if groups == nil {
+			groups = []models.SummaryGroup{}
+		}
 		statementProps[i] = statementProp{
 			ID:               stmt.ID,
 			RepID:            stmt.RepID,
@@ -363,7 +367,7 @@ func Show(r *web.Request) *web.Response {
 			Status:           stmt.Status,
 			StatusLabel:      stmt.Status.Label(),
 			HasPDF:           stmt.PdfPath != nil && *stmt.PdfPath != "",
-			Groups:           actions.ReadSummary(stmt.SummaryJSON).Groups,
+			Groups:           groups,
 			Lines:            linesByStatement[stmt.ID],
 		}
 		if statementProps[i].Lines == nil {

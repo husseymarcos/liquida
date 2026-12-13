@@ -90,7 +90,7 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	report.Balanced = true
 	for _, stmt := range statements {
 		stmtLines := linesByStatement[stmt.ID]
-		reconciled, err := reconcileStatement(stmt, stmtLines, ReadSummary(stmt.SummaryJSON).Groups)
+		reconciled, err := reconcileStatement(stmt, stmtLines, stmt.SummaryJSON.V.Groups)
 		if err != nil {
 			report.Balanced = false
 		}
@@ -114,7 +114,7 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	return report, nil
 }
 
-func reconcileStatement(stmt models.Statement, lines []models.StatementLine, groups []SummaryGroup) (commission.ReconciliationReport, error) {
+func reconcileStatement(stmt models.Statement, lines []models.StatementLine, groups []models.SummaryGroup) (commission.ReconciliationReport, error) {
 	input := commission.ReconcileInput{
 		Lines:            make([]commission.Line, len(lines)),
 		Groups:           make([]commission.GroupSubtotal, len(groups)),

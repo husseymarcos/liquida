@@ -14,7 +14,7 @@ func TestVerifyStatementReportAcceptsBalancedStatementWithoutFrozenGroups(t *tes
 		Lines: []StatementLineDetail{
 			{Line: models.StatementLine{CommissionCents: 500}, GrossCents: &gross},
 		},
-		Adjustments: []SnapshotAdjustment{{AmountCents: 100, Reason: "bono"}},
+		Adjustments: []models.SnapshotAdjustment{{AmountCents: 100, Reason: "bono"}},
 	}
 	if err := VerifyStatementReport(report); err != nil {
 		t.Fatalf("balanced statement without groups: %v", err)
