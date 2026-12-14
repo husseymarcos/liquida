@@ -231,7 +231,7 @@ func TestAnalyzePreClose(t *testing.T) {
 		{
 			name: "calculated lines take precedence for unclassified detection",
 			input: PreCloseInput{
-				Lines: []Line{
+				UnclassifiedLines: []Line{
 					{ClientName: "Zeta SA", Unclassified: true, GrossCents: 100, OccurredOn: at(3, 4), RepID: "9"},
 					{ClientName: "Alpha Ltd", Unclassified: true, GrossCents: 200, OccurredOn: at(3, 8), RepID: "9"},
 					{ClientName: "Known Co", GrossCents: 300, OccurredOn: at(3, 9), RepID: "9"},

@@ -44,32 +44,34 @@ func TestChangeBps(t *testing.T) {
 
 func TestShareBps(t *testing.T) {
 	tests := []struct {
-		name  string
-		part  int64
-		total int64
-		want  int64
+		name   string
+		part   int64
+		total  int64
+		want   int64
+		wantOK bool
 	}{
-		{"half", 5000, 10000, 5000},
-		{"whole", 10000, 10000, 10000},
-		{"part over total", 20000, 10000, 20000},
-		{"a third rounds down", 1, 3, 3333},
-		{"two thirds rounds up", 2, 3, 6667},
-		{"half a basis point rounds away from zero", 1, 20000, 1},
-		{"one and a half basis points rounds away from zero", 3, 20000, 2},
-		{"quarter basis point rounds down", 1, 40000, 0},
-		{"zero part", 0, 10000, 0},
-		{"zero total", 5000, 0, 0},
-		{"negative part", -5000, 10000, 0},
-		{"negative total", 5000, -10000, 0},
-		{"both negative", -5000, -10000, 0},
-		{"large intermediate stays exact", 9_000_000_000_000_000, 9_000_000_000_000_000, 10000},
-		{"max over max is the whole", math.MaxInt64, math.MaxInt64, 10000},
-		{"tiny over max rounds down", 1, math.MaxInt64, 0},
+		{"half", 5000, 10000, 5000, true},
+		{"whole", 10000, 10000, 10000, true},
+		{"part over total", 20000, 10000, 20000, true},
+		{"a third rounds down", 1, 3, 3333, true},
+		{"two thirds rounds up", 2, 3, 6667, true},
+		{"half a basis point rounds away from zero", 1, 20000, 1, true},
+		{"one and a half basis points rounds away from zero", 3, 20000, 2, true},
+		{"quarter basis point rounds down", 1, 40000, 0, true},
+		{"zero part", 0, 10000, 0, false},
+		{"zero total", 5000, 0, 0, false},
+		{"negative part", -5000, 10000, 0, false},
+		{"negative total", 5000, -10000, 0, false},
+		{"both negative", -5000, -10000, 0, false},
+		{"large intermediate stays exact", 9_000_000_000_000_000, 9_000_000_000_000_000, 10000, true},
+		{"max over max is the whole", math.MaxInt64, math.MaxInt64, 10000, true},
+		{"tiny over max rounds down", 1, math.MaxInt64, 0, true},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
-			if got := ShareBps(tt.part, tt.total); got != tt.want {
-				t.Errorf("ShareBps(%d, %d) = %d, want %d", tt.part, tt.total, got, tt.want)
+			got, ok := ShareBps(tt.part, tt.total)
+			if got != tt.want || ok != tt.wantOK {
+				t.Errorf("ShareBps(%d, %d) = (%d, %v), want (%d, %v)", tt.part, tt.total, got, ok, tt.want, tt.wantOK)
 			}
 		})
 	}

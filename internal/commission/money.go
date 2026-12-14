@@ -1,19 +1,3 @@
-// Package commission is the pure Go calculation, categorization,
-// reconciliation and pacing engine for Liquida.
-//
-// It has zero HTTP or database dependencies: callers (handlers, queued
-// jobs, tests) map their rows into the plain structs in this package and
-// map the results back to persistence. Editing a plan later never mutates
-// an already calculated Statement, because a Statement is a snapshot of
-// the rates, splits and IVA treatment applied to each line.
-//
-// Money is always integer minor units (int64 cents) and rates/splits are
-// basis points (1 bps = 0.01%, so 10_000 bps = 100%). No floating point is
-// used anywhere, including intermediates: every product is computed with
-// math/big and rounded once to the nearest cent, half away from zero (so
-// credit-note lines round symmetrically with sale lines). Per-line
-// commissions are rounded per line and then summed as integers, which
-// keeps totals free of accumulation drift.
 package commission
 
 import (
@@ -69,9 +53,6 @@ func projectMonthEnd(amountCents int64, daysInMonth, throughDay int) int64 {
 	return roundDiv(product, int64(throughDay))
 }
 
-// ChangeBps returns the change from previous to current in basis points,
-// rounded half away from zero. It reports false when previous is zero,
-// because a change relative to zero is undefined.
 func ChangeBps(current, previous int64) (int64, bool) {
 	if previous == 0 {
 		return 0, false
@@ -82,16 +63,13 @@ func ChangeBps(current, previous int64) (int64, bool) {
 	return roundDiv(diff, previous), true
 }
 
-// ShareBps returns part as a share of total in basis points, rounded half
-// away from zero. It returns 0 when part or total is not positive: a share
-// of a non-positive total, or a non-positive part, has no dashboard meaning.
-func ShareBps(part, total int64) int64 {
+func ShareBps(part, total int64) (int64, bool) {
 	if total <= 0 || part <= 0 {
-		return 0
+		return 0, false
 	}
 	product := big.NewInt(part)
 	product.Mul(product, big.NewInt(bpsDenominator))
-	return roundDiv(product, total)
+	return roundDiv(product, total), true
 }
 
 func parseYearMonth(yearMonth string) (year, month int, err error) {
@@ -117,7 +95,6 @@ func DaysInMonth(yearMonth string) (int, error) {
 	if err != nil {
 		return 0, err
 	}
-	// Day zero of the following month is the last day of this month.
 	return time.Date(year, time.Month(month)+1, 0, 0, 0, 0, 0, time.UTC).Day(), nil
 }
 

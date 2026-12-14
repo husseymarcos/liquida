@@ -93,7 +93,6 @@ func TestStatementArtifactCacheHitSkipsReportReload(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	// A recorded path whose file vanished is a miss: regenerate and persist.
 	pdfURL := stURL(w, fmt.Sprintf("/statements/%d/statement.pdf", anaStmt.ID))
 	csvURL := stURL(w, fmt.Sprintf("/statements/%d/audit.csv", anaStmt.ID))
 	if err := storage.Delete(client.Context(), *statement.PdfPath); err != nil {
@@ -113,15 +112,7 @@ func TestStatementArtifactCacheHitSkipsReportReload(t *testing.T) {
 		t.Fatalf("csv file not regenerated after deletion: exists=%v err=%v", exists, err)
 	}
 
-	// Corrupt the frozen totals so a full report reload would fail
-	// reconciliation. Cached artifacts must still be served as-is.
-	fresh := cfLoadStatement(t, client, w.period.ID, w.ana.ID)
-	if err := model.Update(client.Context(), &fresh, db.Values{
-		"commission_cents": int64(999999),
-		"net_payout_cents": int64(999999),
-	}); err != nil {
-		t.Fatal(err)
-	}
+	corruptFrozenTotals(t, client, w.period.ID, w.ana.ID)
 
 	pdfResp := client.ActingAs(&w.fix.owner).Get(pdfURL).AssertOK().
 		AssertDownload("liquidacion-ANA1-2026-10.pdf")
@@ -207,7 +198,7 @@ func TestStaleDraftRenderCannotPublishAfterClose(t *testing.T) {
 		t.Fatal(err)
 	}
 
-	if _, err := actions.EnsureStatementArtifacts(client.Context(), stale); !errors.Is(err, actions.ErrStatementStatusChanged) {
+	if _, err := actions.RegenerateStatementArtifacts(client.Context(), stale); !errors.Is(err, actions.ErrStatementStatusChanged) {
 		t.Fatalf("stale draft render err = %v, want ErrStatementStatusChanged", err)
 	}
 
@@ -231,5 +222,16 @@ func TestStaleDraftRenderCannotPublishAfterClose(t *testing.T) {
 	}
 	if !bytes.Equal(storedCSV, finalCSV) {
 		t.Error("stale draft render overwrote the final CSV file")
+	}
+}
+
+func corruptFrozenTotals(t *testing.T, client *laraveltest.Client, periodID, repID int64) {
+	t.Helper()
+	fresh := cfLoadStatement(t, client, periodID, repID)
+	if err := model.Update(client.Context(), &fresh, db.Values{
+		"commission_cents": int64(999999),
+		"net_payout_cents": int64(999999),
+	}); err != nil {
+		t.Fatal(err)
 	}
 }

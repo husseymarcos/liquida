@@ -318,11 +318,6 @@ const chevron = (
     </svg>
 );
 
-/**
- * A listbox of our own instead of the native select: a glossy trigger and a floating list.
- * Keyboard: Enter, Space or arrows open it; arrows, Home and End move; Enter picks; Escape and Tab close;
- * typing a letter jumps to the first option that starts with it.
- */
 export function Select<T extends string>({
     label,
     id: triggerId,

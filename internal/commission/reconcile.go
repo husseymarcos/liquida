@@ -57,10 +57,10 @@ func Reconcile(input ReconcileInput) (ReconciliationReport, error) {
 		AdjustmentsCents: input.AdjustmentsCents,
 		NetPayoutCents:   input.NetPayoutCents,
 		Warnings: AnalyzePreClose(PreCloseInput{
-			Transactions:     input.Transactions,
-			Lines:            input.Lines,
-			MissingPlanCount: input.MissingPlanCount,
-			ExpectSecondary:  input.ExpectSecondary,
+			Transactions:      input.Transactions,
+			UnclassifiedLines: input.Lines,
+			MissingPlanCount:  input.MissingPlanCount,
+			ExpectSecondary:   input.ExpectSecondary,
 		}).Warnings,
 	}
 	for _, line := range input.Lines {
@@ -99,19 +99,13 @@ func ReconcileStatement(stmt Statement, transactions []Transaction, expectSecond
 	})
 }
 
-// PreCloseInput is the period-level snapshot the pre-close analysis runs on.
-// Transactions carry resolved categories; an empty RepID means no rep is
-// assigned. When Lines are present (a calculated statement), unclassified
-// detection reads them instead of the transactions.
 type PreCloseInput struct {
-	Transactions     []Transaction
-	Lines            []Line
-	MissingPlanCount int
-	ExpectSecondary  bool
+	Transactions      []Transaction
+	UnclassifiedLines []Line
+	MissingPlanCount  int
+	ExpectSecondary   bool
 }
 
-// UnclassifiedBucket aggregates the unclassified items sharing one subject.
-// Subject is the trimmed client name and may be empty for unnamed items.
 type UnclassifiedBucket struct {
 	Subject          string
 	TransactionCount int
@@ -120,8 +114,6 @@ type UnclassifiedBucket struct {
 	RepIDs           []string
 }
 
-// PreCloseReport is the structured result of AnalyzePreClose: warning codes,
-// counts, subjects and coverage dates without any localized copy.
 type PreCloseReport struct {
 	Warnings          []Warning
 	Unclassified      []UnclassifiedBucket
@@ -133,11 +125,6 @@ type PreCloseReport struct {
 	HasSecondary      bool
 }
 
-// AnalyzePreClose is the single source of truth for pre-close warning
-// detection. Warning order is stable: unclassified items, missing plan,
-// unassigned transactions, then secondary coverage. Missing secondary data
-// fires when secondary data is expected or when primary sales exist without
-// any secondary data.
 func AnalyzePreClose(input PreCloseInput) PreCloseReport {
 	report := PreCloseReport{Unclassified: []UnclassifiedBucket{}}
 
@@ -167,8 +154,8 @@ func AnalyzePreClose(input PreCloseInput) PreCloseReport {
 		}
 		report.UnclassifiedCount++
 	}
-	if len(input.Lines) > 0 {
-		for _, line := range input.Lines {
+	if len(input.UnclassifiedLines) > 0 {
+		for _, line := range input.UnclassifiedLines {
 			if line.Unclassified {
 				addUnclassified(line.ClientName, line.GrossCents, line.OccurredOn, line.RepID)
 			}

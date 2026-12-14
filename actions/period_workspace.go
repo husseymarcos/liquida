@@ -9,9 +9,6 @@ import (
 	"app/models"
 )
 
-// periodSnapshot is one loaded pass over a period's calculation inputs,
-// statements and lines, with guardrails already computed from that same
-// snapshot. Handlers and the dashboard share it instead of re-querying.
 type periodSnapshot struct {
 	inputs           periodInputs
 	statements       []models.Statement
@@ -67,9 +64,6 @@ func loadPeriodStatementLines(ctx context.Context, workspaceID, periodID int64) 
 	return statements, lines, linesByStatement, nil
 }
 
-// PeriodWorkspace is the read model behind the period detail page: imports,
-// templates, reps, statements with their lines, adjustments (newest first)
-// and guardrails, all loaded in one pass.
 type PeriodWorkspace struct {
 	Period           models.Period
 	Imports          []models.Import

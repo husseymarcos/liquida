@@ -34,7 +34,7 @@ func (j RenderStatementPDFJob) Handle(ctx context.Context) error {
 		return err
 	}
 
-	if _, err := actions.EnsureStatementArtifacts(ctx, statement); err != nil {
+	if _, err := actions.RegenerateStatementArtifacts(ctx, statement); err != nil {
 		if errors.Is(err, actions.ErrStatementUnbalanced) {
 			return queue.Fail(err)
 		}

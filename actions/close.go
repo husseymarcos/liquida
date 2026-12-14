@@ -31,8 +31,6 @@ func ComputeGuardrails(ctx context.Context, period models.Period) (Guardrails, e
 	return snap.guardrails, nil
 }
 
-// computeGuardrails derives the close-readiness report from an already
-// loaded snapshot: calculation inputs plus statements and their lines.
 func computeGuardrails(in periodInputs, statements []models.Statement, linesByStatement map[int64][]models.StatementLine) (Guardrails, error) {
 	report := emptyGuardrails()
 
@@ -170,14 +168,7 @@ func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) 
 			return err
 		}
 		for i := range statements {
-			stmt := statements[i]
-			// Artifacts rendered while draft embed the draft marking, so
-			// finalization drops their paths to force a final render.
-			if err := model.Update(tx, &stmt, db.Values{
-				"status":   models.StatementFinal,
-				"pdf_path": nil,
-				"csv_path": nil,
-			}); err != nil {
+			if err := finalizeStatementDiscardingDraftArtifacts(tx, &statements[i]); err != nil {
 				return err
 			}
 		}
@@ -188,4 +179,12 @@ func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) 
 		})
 	})
 	return report, err
+}
+
+func finalizeStatementDiscardingDraftArtifacts(tx context.Context, stmt *models.Statement) error {
+	return model.Update(tx, stmt, db.Values{
+		"status":   models.StatementFinal,
+		"pdf_path": nil,
+		"csv_path": nil,
+	})
 }

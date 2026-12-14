@@ -1,9 +1,3 @@
-// Package importcsv parses commission source CSV exports into typed rows.
-//
-// It is pure (no HTTP or database dependencies): callers map the results
-// back to persistence. Amounts become integer cents (int64) and no
-// floating-point arithmetic is used anywhere, including intermediates.
-// Both LATAM (1.234,56) and US (1,234.56) number formats are accepted.
 package importcsv
 
 import (
@@ -149,20 +143,6 @@ func (f FilterRules) Excluded(raw map[LogicalField]string) bool {
 
 var ErrInvalidAmount = errors.New("importcsv: invalid amount")
 
-// ParseAmountCents converts a money string to integer cents.
-//
-// Both separator conventions are accepted: in LATAM format the comma
-// is decimal and the dot groups thousands; in US format the dot is
-// decimal and the comma groups thousands. When both separators appear,
-// the rightmost one is the decimal separator. A repeated separator is
-// a thousands separator
-// (1.234.567, 1,234,567). With a single separator, three trailing digits
-// after a non-zero integer part read as thousands (1.234 and 1,234 are
-// both 1234 units); anything else reads as decimals (12,34 and 12.34 are
-// 12.34 units, 0,500 is 0.5 units). Fractions beyond two digits round
-// half away from zero to the nearest cent. A leading or trailing minus,
-// or accounting parentheses, marks a negative amount. Currency symbols
-// ($, €) and whitespace are ignored. No floating-point is used.
 func ParseAmountCents(s string) (int64, error) {
 	t := strings.TrimSpace(s)
 	t = strings.ReplaceAll(t, "$", "")
@@ -254,11 +234,15 @@ func splitAmount(t string) (intPart, fracPart string, err error) {
 			i = strings.Index(t, ",")
 		}
 		intPart, fracPart = t[:i], t[i+1:]
-		if len(fracPart) == 3 && intPart != "" && intPart != "0" {
+		if isThousandsGroup(intPart, fracPart) {
 			return intPart + fracPart, "", nil
 		}
 		return intPart, fracPart, nil
 	}
+}
+
+func isThousandsGroup(intPart, fracPart string) bool {
+	return len(fracPart) == 3 && intPart != "" && intPart != "0"
 }
 
 var ErrInvalidDate = errors.New("importcsv: invalid date")
@@ -272,15 +256,7 @@ var dateLayouts = []string{
 	"2006-01-02 15:04",
 }
 
-// ParseDate reads a calendar date from a source export.
-//
-// ISO dates (2026-10-05, optionally with a time) are accepted first.
-// Numeric day/month/year dates disambiguate from the values themselves:
-// a part above 12 must be the day, so 25/10/2026 is day-first and
-// 10/25/2026 is month-first. When both parts are 12 or below the date
-// reads day-first (LATAM), matching the product's primary market.
-// Two-digit years read as 20YY.
-func ParseDate(s string) (date.Date, error) {
+func ParseDateDayFirst(s string) (date.Date, error) {
 	t := strings.TrimSpace(s)
 	for _, layout := range dateLayouts {
 		if parsed, err := time.Parse(layout, t); err == nil {
@@ -484,7 +460,7 @@ func Parse(r io.Reader, mapping ColumnMapping, filters FilterRules) (Result, err
 }
 
 func buildRow(line int, raw map[LogicalField]string) (ParsedRow, error) {
-	occurredOn, err := ParseDate(raw[FieldDate])
+	occurredOn, err := ParseDateDayFirst(raw[FieldDate])
 	if err != nil {
 		return ParsedRow{}, fmt.Errorf("fila %d: fecha inválida %q", line, raw[FieldDate])
 	}
