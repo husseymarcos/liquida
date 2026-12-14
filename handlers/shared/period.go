@@ -6,8 +6,6 @@ import (
 	"app/models"
 )
 
-// PeriodProp is the Inertia shape for a period, shared by the period and
-// statement handlers so the mapping lives in exactly one place.
 type PeriodProp struct {
 	ID        int64                  `json:"id"`
 	YearMonth string                 `json:"year_month"`

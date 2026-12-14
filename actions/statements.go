@@ -175,8 +175,6 @@ func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.St
 	return lineDetails(lines, txnByID), nil
 }
 
-// lineDetails resolves frozen line detail against already-loaded
-// transactions, so callers holding a period snapshot avoid a second query.
 func lineDetails(lines []models.StatementLine, txnByID map[int64]models.Transaction) []StatementLineDetail {
 	details := make([]StatementLineDetail, len(lines))
 	for i, line := range lines {

@@ -11,9 +11,6 @@ import (
 	"golang.org/x/text/encoding/charmap"
 )
 
-// Geist, the app's typeface (SIL Open Font License, see assets/OFL.txt),
-// embedded whole as a WinAnsi TrueType font so the PDF matches the product.
-
 //go:embed assets/Geist-Regular.ttf
 var geistRegularTTF []byte
 
@@ -21,14 +18,14 @@ var geistRegularTTF []byte
 var geistMediumTTF []byte
 
 type font struct {
-	name      string
-	resource  string
-	data      []byte
-	widths    [256]float64 // advance per WinAnsi code, in 1/1000 em
-	bbox      [4]int
-	ascent    int
-	descent   int
-	capHeight int
+	name                   string
+	resource               string
+	data                   []byte
+	advanceWidthsPer1000Em [256]float64
+	bbox                   [4]int
+	ascent                 int
+	descent                int
+	capHeight              int
 }
 
 var (
@@ -85,7 +82,7 @@ func parseFont(name, resource string, data []byte) (*font, error) {
 	for code := 32; code < 256; code++ {
 		r := charmap.Windows1252.DecodeByte(byte(code))
 		if g := glyph(r); g > 0 {
-			f.widths[code] = float64(advance(g)) * scale
+			f.advanceWidthsPer1000Em[code] = float64(advance(g)) * scale
 		}
 	}
 	return f, nil
@@ -153,7 +150,7 @@ func (f *font) width(s string, size, tracking float64) float64 {
 	codes := encode(s)
 	total := 0.0
 	for _, c := range codes {
-		total += f.widths[c] * size / 1000
+		total += f.advanceWidthsPer1000Em[c] * size / 1000
 	}
 	if len(codes) > 1 {
 		total += tracking * size * float64(len(codes)-1)
@@ -174,7 +171,7 @@ func (f *font) objects(w *pdfWriter) {
 
 	widths := make([]string, 0, 224)
 	for code := 32; code < 256; code++ {
-		widths = append(widths, fmt.Sprintf("%d", int(f.widths[code]+0.5)))
+		widths = append(widths, fmt.Sprintf("%d", int(f.advanceWidthsPer1000Em[code]+0.5)))
 	}
 	w.set(w.fontIDs[f.resource], fmt.Sprintf(
 		"/Type /Font /Subtype /TrueType /BaseFont /%s /FirstChar 32 /LastChar 255 /Widths [%s] /FontDescriptor %d 0 R /Encoding /WinAnsiEncoding",

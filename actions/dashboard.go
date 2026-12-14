@@ -262,7 +262,9 @@ func summarizeStatements(statements []models.Statement, repByID map[int64]models
 	}
 	totals.RepCount = len(statements)
 	for i := range reps {
-		reps[i].ShareBps = commission.ShareBps(reps[i].NetPayoutCents, totals.NetPayoutCents)
+		if share, ok := commission.ShareBps(reps[i].NetPayoutCents, totals.NetPayoutCents); ok {
+			reps[i].ShareBps = share
+		}
 	}
 	sort.SliceStable(reps, func(i, j int) bool { return reps[i].NetPayoutCents > reps[j].NetPayoutCents })
 	return totals, reps
@@ -285,7 +287,8 @@ func commissionByCategory(lines []StatementLineDetail, totalCents int64) []Dashb
 		if strings.EqualFold(name, commission.UnclassifiedCategory) {
 			name = "Sin rubro"
 		}
-		categories = append(categories, DashboardCategory{Name: name, CommissionCents: cents, ShareBps: commission.ShareBps(cents, totalCents)})
+		share, _ := commission.ShareBps(cents, totalCents)
+		categories = append(categories, DashboardCategory{Name: name, CommissionCents: cents, ShareBps: share})
 	}
 	sort.Slice(categories, func(i, j int) bool {
 		if categories[i].CommissionCents != categories[j].CommissionCents {

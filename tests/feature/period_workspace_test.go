@@ -143,11 +143,9 @@ func TestPeriodsIndexAggregatesCountsAndPayouts(t *testing.T) {
 	if len(rows) != 2 {
 		t.Fatalf("index rows = %+v, want october and november", rows)
 	}
-	// Index is newest month first: november, then october.
 	if rows[0].Period.YearMonth != "2026-11" || rows[0].ImportCount != 1 || rows[0].TransactionCount != 0 || rows[0].NetPayoutCents != 0 {
 		t.Errorf("november row = %+v, want 1 import, 0 transactions, 0 payout", rows[0])
 	}
-	// October payouts: 5% of 140000 across both reps = 7000.
 	if rows[1].Period.YearMonth != "2026-10" || rows[1].ImportCount != 1 || rows[1].TransactionCount != 2 || rows[1].NetPayoutCents != 7000 {
 		t.Errorf("october row = %+v, want 1 import, 2 transactions, 7000 payout", rows[1])
 	}

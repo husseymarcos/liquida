@@ -78,18 +78,18 @@ func TestParseDateFormats(t *testing.T) {
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
-			got, err := importcsv.ParseDate(tc.input)
+			got, err := importcsv.ParseDateDayFirst(tc.input)
 			if err != nil {
-				t.Fatalf("ParseDate(%q): %v", tc.input, err)
+				t.Fatalf("ParseDateDayFirst(%q): %v", tc.input, err)
 			}
 			if got != tc.want {
-				t.Errorf("ParseDate(%q) = %v, want %v", tc.input, got, tc.want)
+				t.Errorf("ParseDateDayFirst(%q) = %v, want %v", tc.input, got, tc.want)
 			}
 		})
 	}
 	for _, input := range []string{"", "ayer", "2026-13-01", "31/02/2026", "13/13/2026"} {
-		if _, err := importcsv.ParseDate(input); err == nil {
-			t.Errorf("ParseDate(%q) succeeded, want error", input)
+		if _, err := importcsv.ParseDateDayFirst(input); err == nil {
+			t.Errorf("ParseDateDayFirst(%q) succeeded, want error", input)
 		}
 	}
 }

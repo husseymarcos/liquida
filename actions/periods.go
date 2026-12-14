@@ -132,10 +132,6 @@ type transactionAnalysis struct {
 	unassigned        int
 }
 
-// analyzeTransactions resolves each transaction's category and delegates
-// pre-close detection (unclassified items, unassigned items, secondary
-// coverage) to commission.AnalyzePreClose. This package only localizes the
-// structured warnings into Spanish copy and shapes the unclassified inbox.
 func analyzeTransactions(txns []models.Transaction, categorizer *commission.Categorizer, missingPlanCount int) transactionAnalysis {
 	a := transactionAnalysis{
 		categories: make(map[int64]string, len(txns)),

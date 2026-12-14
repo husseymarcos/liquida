@@ -13,29 +13,18 @@ import (
 	"app/models"
 )
 
-// ErrStatementStatusChanged reports that the statement status moved (for
-// example the period closed) while its artifacts were rendering, so the
-// rendered files were not published. Callers may retry against fresh state.
 var ErrStatementStatusChanged = errors.New("actions: statement status changed during artifact render")
 
-// StatementArtifact identifies a materialized statement file on the default
-// disk plus the download filename to offer it under.
 type StatementArtifact struct {
 	Path     string
 	Filename string
 }
 
-// EnsureStatementArtifacts renders both the PDF and the audit CSV from the
-// verified statement report, persists them, and records their paths on the
-// statement. It always re-renders, so queued regeneration stays a force
-// refresh even when cached files exist.
-func EnsureStatementArtifacts(ctx context.Context, statement models.Statement) (models.Statement, error) {
+func RegenerateStatementArtifacts(ctx context.Context, statement models.Statement) (models.Statement, error) {
 	updated, _, err := materializeStatementArtifacts(ctx, statement)
 	return updated, err
 }
 
-// StatementPDF returns the statement PDF artifact, serving the persisted
-// file when one exists and materializing both artifacts on a cache miss.
 func StatementPDF(ctx context.Context, statement models.Statement) (StatementArtifact, error) {
 	if path, ok, err := cachedArtifactPath(ctx, statement.PdfPath); err != nil {
 		return StatementArtifact{}, err
@@ -53,9 +42,6 @@ func StatementPDF(ctx context.Context, statement models.Statement) (StatementArt
 	return StatementArtifact{Path: *updated.PdfPath, Filename: pdfFilename(report.Rep.Code, report.Period.YearMonth)}, nil
 }
 
-// StatementAuditCSV returns the statement audit CSV artifact, serving the
-// persisted file when one exists and materializing both artifacts on a
-// cache miss.
 func StatementAuditCSV(ctx context.Context, statement models.Statement) (StatementArtifact, error) {
 	if path, ok, err := cachedArtifactPath(ctx, statement.CsvPath); err != nil {
 		return StatementArtifact{}, err
@@ -73,8 +59,6 @@ func StatementAuditCSV(ctx context.Context, statement models.Statement) (Stateme
 	return StatementArtifact{Path: *updated.CsvPath, Filename: csvFilename(report.Rep.Code, report.Period.YearMonth)}, nil
 }
 
-// cachedArtifactPath reports whether a previously persisted artifact is
-// still present, without loading the full statement report.
 func cachedArtifactPath(ctx context.Context, stored *string) (string, bool, error) {
 	if stored == nil || strings.TrimSpace(*stored) == "" {
 		return "", false, nil
@@ -101,24 +85,10 @@ func materializeStatementArtifacts(ctx context.Context, statement models.Stateme
 		return statement, report, err
 	}
 
-	// Publish conditionally on the status the report was rendered from, so
-	// an in-flight draft render cannot restore paths after the period
-	// closed and cleared them.
 	updated := statement
 	err = db.Transaction(ctx, func(tx context.Context) error {
-		published, err := model.Query[models.Statement]().
-			WhereEq("id", statement.ID).
-			WhereEq("workspace_id", statement.WorkspaceID).
-			WhereEq("status", report.Statement.Status).
-			Update(tx, db.Values{
-				"pdf_path": pdfPath,
-				"csv_path": csvPath,
-			})
-		if err != nil {
+		if err := publishArtifactPathsIfStatusUnchanged(tx, statement, report.Statement.Status, pdfPath, csvPath); err != nil {
 			return err
-		}
-		if published == 0 {
-			return ErrStatementStatusChanged
 		}
 		if err := storage.Put(ctx, pdfPath, pdfData); err != nil {
 			return err
@@ -131,6 +101,24 @@ func materializeStatementArtifacts(ctx context.Context, statement models.Stateme
 	updated.PdfPath = &pdfPath
 	updated.CsvPath = &csvPath
 	return updated, report, nil
+}
+
+func publishArtifactPathsIfStatusUnchanged(tx context.Context, statement models.Statement, expectedStatus models.StatementStatus, pdfPath, csvPath string) error {
+	published, err := model.Query[models.Statement]().
+		WhereEq("id", statement.ID).
+		WhereEq("workspace_id", statement.WorkspaceID).
+		WhereEq("status", expectedStatus).
+		Update(tx, db.Values{
+			"pdf_path": pdfPath,
+			"csv_path": csvPath,
+		})
+	if err != nil {
+		return err
+	}
+	if published == 0 {
+		return ErrStatementStatusChanged
+	}
+	return nil
 }
 
 func pdfDownloadFilename(ctx context.Context, statement models.Statement) (string, error) {
