@@ -1,92 +1,53 @@
 import { Head, Link } from '@inertiajs/react';
-import { useEffect, useRef, useState } from 'react';
-import type { CSSProperties } from 'react';
+import { useState } from 'react';
 
 import '../../css/welcome.css';
 import liquidaIcon from '../../images/liquida-icon.webp';
-import {
-    Badge,
-    buttonClass,
-    Card,
-    Chip,
-    Count,
-    Gem,
-    Money,
-    SearchInput,
-    SegmentedControl,
-    Select,
-} from '../components/system';
-import type { Tone } from '../components/system';
+import DitherSea from '../components/DitherSea';
+import { Badge, buttonClass, Money } from '../components/system';
 
-type Month = 'oct' | 'nov' | 'dic';
-
-interface Rep {
-    name: string;
-    rubro: string;
-    sales: number;
-    cents: Record<Month, number>;
-}
-
-const REPS: Rep[] = [
+const LINES = [
     {
-        name: 'Martín Gómez',
+        client: 'Constructora Andes',
+        ref: 'FC-A-10247',
+        day: 2,
         rubro: 'Hardware',
-        sales: 312,
-        cents: { oct: 108000000, nov: 121500000, dic: 117600000 },
+        gross: 318000000,
+        bps: 400,
+        promo: 0,
+    },
+    { client: 'Clínica del Lago', ref: 'FC-A-10266', day: 5, rubro: 'Software', gross: 224000000, bps: 600, promo: 0 },
+    { client: 'Logística Ríos', ref: 'FC-A-10295', day: 9, rubro: 'Hardware', gross: 276000000, bps: 400, promo: 100 },
+    { client: 'Estudio Pampa', ref: 'FC-A-10324', day: 15, rubro: 'Software', gross: 98000000, bps: 600, promo: 0 },
+    { client: 'Agro Litoral', ref: 'FC-A-10339', day: 17, rubro: 'Hardware', gross: 407000000, bps: 400, promo: 0 },
+];
+const REST_CENTS = 53480000;
+const BONUS_CENTS = 2000000;
+
+const commission = (line: (typeof LINES)[number]) => (line.gross * (line.bps + line.promo)) / 10000;
+const PAYOUT = LINES.reduce((sum, line) => sum + commission(line), REST_CENTS + BONUS_CENTS);
+
+const STEPS = [
+    {
+        title: 'Subís el export',
+        body: 'El CSV de ventas de tu ERP, tal como sale. Las columnas se mapean una sola vez.',
+        proof: <span className="font-mono text-xs text-muted">ventas-diciembre.csv · 1.284 filas</span>,
     },
     {
-        name: 'Lucía Fernández',
-        rubro: 'Software',
-        sales: 268,
-        cents: { oct: 97350000, nov: 109800000, dic: 100800000 },
+        title: 'Revisás lo que falta',
+        body: 'Cada vendedor cobra con su plan. Lo que no tiene rubro espera antes de sumar.',
+        proof: <Badge tone="warn">2 ventas sin rubro</Badge>,
     },
     {
-        name: 'Sofía Herrera',
-        rubro: 'Servicios',
-        sales: 241,
-        cents: { oct: 79800000, nov: 86400000, dic: 82800000 },
-    },
-    {
-        name: 'Diego Ríos',
-        rubro: 'Hardware',
-        sales: 196,
-        cents: { oct: 58500000, nov: 61200000, dic: 62400000 },
-    },
-    {
-        name: 'Valentina Paz',
-        rubro: 'Insumos',
-        sales: 155,
-        cents: { oct: 36120000, nov: 40220000, dic: 30482050 },
-    },
-    {
-        name: 'Tomás Acosta',
-        rubro: 'Servicios',
-        sales: 112,
-        cents: { oct: 27045075, nov: 29000000, dic: 24550000 },
+        title: 'Cerrás y compartís',
+        body: 'El mes queda congelado. Cada vendedor abre su link, con PDF y detalle en CSV.',
+        proof: <Badge tone="ok">Cuadra al centavo</Badge>,
     },
 ];
-
-const MONTHS: { value: Month; label: string; long: string; closed: boolean }[] = [
-    { value: 'oct', label: 'Octubre', long: 'octubre de 2026', closed: true },
-    {
-        value: 'nov',
-        label: 'Noviembre',
-        long: 'noviembre de 2026',
-        closed: true,
-    },
-    {
-        value: 'dic',
-        label: 'Diciembre',
-        long: 'diciembre de 2026',
-        closed: false,
-    },
-];
-
-const totalFor = (month: Month) => REPS.reduce((sum, rep) => sum + rep.cents[month], 0);
 
 const FAQ = [
     {
-        q: '¿Qué archivos acepta Liquida?',
+        q: '¿Qué archivos acepta?',
         a: 'Exports CSV de ventas o transferencias de tu ERP. La plantilla de columnas queda guardada para el mes siguiente.',
     },
     {
@@ -98,52 +59,27 @@ const FAQ = [
         a: 'Sí. Un plan nuevo nunca cambia los períodos que ya cerraste.',
     },
     {
-        q: '¿Cuánto cuesta?',
-        a: 'Nada. Liquida es gratis y no te pide tarjeta para empezar.',
-    },
-    {
         q: '¿Qué pasa con una venta sin rubro?',
         a: 'Queda en una bandeja aparte hasta que le asignás un rubro o creás una regla para ese cliente.',
     },
-];
-
-const STEPS = [
     {
-        title: 'Subís el export',
-        body: 'El CSV de ventas o transferencias de tu ERP, tal como sale. Las columnas se mapean una vez.',
-        detail: 'ventas-diciembre.csv · 1.284 filas',
-    },
-    {
-        title: 'Revisás lo que falta',
-        body: 'Liquida aplica el plan de cada vendedor y separa las ventas sin rubro antes de calcular.',
-        detail: '2 ventas sin rubro · 6 vendedores',
-    },
-    {
-        title: 'Cerrás y compartís',
-        body: 'El período queda congelado. Cada vendedor recibe su PDF, su CSV y un link propio.',
-        detail: 'diciembre de 2026 · cerrado',
+        q: '¿Cuánto cuesta?',
+        a: 'Nada. Liquida es gratis y no te pide tarjeta para empezar.',
     },
 ];
 
-function Wordmark() {
+function percent(bps: number) {
+    return `${(bps / 100).toLocaleString('es-AR')} %`;
+}
+
+function Wordmark({ inverted = false }: { inverted?: boolean }) {
     return (
         <Link href="/" className="flex items-center gap-2">
             <img src={liquidaIcon} alt="" className="h-8 w-8 drop-shadow-sm" />
-            <span className="text-[19px] font-bold tracking-[-0.04em] text-fg">liquida.</span>
+            <span className={`text-[19px] font-bold tracking-[-0.04em] ${inverted ? 'text-white' : 'text-fg'}`}>
+                liquida.
+            </span>
         </Link>
-    );
-}
-
-function AuthLinks({ size = 'md' }: { size?: 'sm' | 'md' }) {
-    return (
-        <div className="flex items-center gap-2">
-            <Link href="/login" className={buttonClass('ghost', size)}>
-                Ingresar
-            </Link>
-            <Link href="/register" className={buttonClass('primary', size)}>
-                Crear cuenta
-            </Link>
-        </div>
     );
 }
 
@@ -163,484 +99,84 @@ function Arrow() {
     );
 }
 
-function delay(ms: number): CSSProperties {
-    return { '--d': `${ms}ms` } as CSSProperties;
-}
-
-const RUBROS = ['Todos', 'Hardware', 'Software', 'Servicios', 'Insumos'] as const;
-type Rubro = (typeof RUBROS)[number];
-
-function CloseScreen() {
-    const [month, setMonth] = useState<Month>('dic');
-    const [rubro, setRubro] = useState<Rubro>('Todos');
-    const [query, setQuery] = useState('');
-    const info = MONTHS.find((m) => m.value === month)!;
-    const total = totalFor(month);
-    const top = Math.max(...REPS.map((rep) => rep.cents[month]));
-    const rows = REPS.filter(
-        (rep) =>
-            (rubro === 'Todos' || rep.rubro === rubro) && rep.name.toLowerCase().includes(query.trim().toLowerCase()),
-    );
-
+function Ledger() {
+    const [active, setActive] = useState(2);
+    const line = LINES[active];
     return (
-        <div className="ds-card p-0! text-left">
-            <div className="flex flex-wrap items-center justify-between gap-3 border-b border-line px-5 py-4">
-                <div className="flex items-center gap-3">
-                    <p className="font-medium first-letter:uppercase">{info.long}</p>
-                    {info.closed ? <Badge tone="neutral">Cerrado</Badge> : <Badge tone="accent">Abierto</Badge>}
-                </div>
-                <SegmentedControl
-                    label="Período"
-                    value={month}
-                    onChange={setMonth}
-                    segments={MONTHS.map((m) => ({ value: m.value, label: m.label }))}
-                />
-            </div>
-
-            <div className="grid gap-px bg-line sm:grid-cols-3">
-                <div className="bg-surface px-5 py-5">
-                    <p className="text-sm text-muted">Total a liquidar</p>
-                    <p className="mt-2 text-3xl font-medium tracking-[-0.04em]">
-                        <Money cents={total} />
-                    </p>
-                </div>
-                <div className="bg-surface px-5 py-5">
-                    <p className="text-sm text-muted">Vendedores</p>
-                    <p className="mt-2 text-3xl font-medium tracking-[-0.04em]">{REPS.length}</p>
-                </div>
-                <div className="bg-surface px-5 py-5">
-                    <p className="text-sm text-muted">Ventas del export</p>
-                    <p className="mt-2 text-3xl font-medium tracking-[-0.04em] tabular-nums">
-                        {REPS.reduce((sum, rep) => sum + rep.sales, 0).toLocaleString('es-AR')}
-                    </p>
-                </div>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-3 border-y border-line px-5 py-3">
-                <SearchInput
-                    className="w-full sm:w-64"
-                    placeholder="Buscar vendedor"
-                    value={query}
-                    onChange={(e) => setQuery(e.target.value)}
-                />
-                <Select
-                    label="Rubro"
-                    value={rubro}
-                    onChange={setRubro}
-                    options={RUBROS.map((r) => ({
-                        value: r,
-                        label: r === 'Todos' ? 'Todos los rubros' : r,
-                    }))}
-                />
-            </div>
-
-            <table className="w-full text-sm">
-                <thead className="text-left text-xs text-muted">
-                    <tr>
-                        <th className="px-5 py-3 font-medium">Vendedor</th>
-                        <th className="hidden px-5 py-3 font-medium sm:table-cell">Rubro</th>
-                        <th className="hidden px-5 py-3 font-medium md:table-cell">Ventas</th>
-                        <th className="px-5 py-3 text-right font-medium">Comisión</th>
-                    </tr>
-                </thead>
-                <tbody>
-                    {rows.map((rep) => (
-                        <tr key={rep.name} className="lp-row border-t border-line">
-                            <td className="px-5 py-3 font-medium">{rep.name}</td>
-                            <td className="hidden px-5 py-3 text-muted sm:table-cell">{rep.rubro}</td>
-                            <td className="hidden px-5 py-3 md:table-cell">
-                                <div className="flex items-center gap-3">
-                                    <span className="w-8 text-muted tabular-nums">{rep.sales}</span>
-                                    <span className="h-1.5 w-28 overflow-hidden rounded-full bg-base">
-                                        <span
-                                            className="block h-full rounded-full bg-fg transition-[width] duration-500 ease-out"
-                                            style={{ width: `${(rep.cents[month] / top) * 100}%` }}
-                                        />
-                                    </span>
-                                </div>
-                            </td>
-                            <td className="px-5 py-3 text-right font-medium">
-                                <Money cents={rep.cents[month]} />
-                            </td>
-                        </tr>
-                    ))}
-                    {rows.length === 0 && (
-                        <tr className="border-t border-line">
-                            <td colSpan={4} className="px-5 py-8 text-center text-muted">
-                                Ningún vendedor coincide con la búsqueda.
-                            </td>
-                        </tr>
-                    )}
-                </tbody>
-            </table>
-
-            <div className="flex flex-wrap items-center justify-between gap-3 rounded-b-[24px] border-t border-line bg-base/60 px-5 py-4">
-                <p className="text-sm text-muted">
-                    Suma de liquidaciones <Money cents={total} className="font-medium text-fg" /> · export{' '}
-                    <Money cents={total} className="font-medium text-fg" />
+        <div className="grid items-start gap-10 lg:grid-cols-[1fr_1.1fr] lg:gap-16">
+            <div className="lg:sticky lg:top-24">
+                <h2 className="text-4xl font-medium tracking-[-0.04em] text-balance sm:text-5xl">
+                    «¿De dónde salió este número?»
+                </h2>
+                <p className="mt-4 max-w-md text-lg text-muted">
+                    La pregunta de todos los meses, contestada antes de que llegue. Elegí una venta de Martín.
                 </p>
-                <Badge tone="ok">Coincide con el export</Badge>
+                <div key={active} className="lp-swap mt-10" aria-live="polite">
+                    <p className="text-sm text-muted">
+                        <Money cents={line.gross} /> × {percent(line.bps + line.promo)}
+                    </p>
+                    <p className="mt-1 text-5xl font-medium tracking-[-0.04em] sm:text-6xl">
+                        <Money cents={commission(line)} />
+                    </p>
+                    <p className="mt-3 text-sm text-muted">
+                        {line.promo > 0
+                            ? `${percent(line.bps)} del plan para ${line.rubro} más ${percent(line.promo)} de promo con tarjeta, solo el 9 de diciembre.`
+                            : `${percent(line.bps)}: la tasa de ${line.rubro} en el plan vigente desde diciembre.`}
+                    </p>
+                </div>
+            </div>
+            <div className="ds-card overflow-hidden">
+                <div className="flex items-end justify-between gap-4 px-5 pt-5 pb-6 sm:px-6">
+                    <div>
+                        <p className="font-medium">Martín Gómez</p>
+                        <p className="text-sm text-muted">Liquidación de diciembre</p>
+                    </div>
+                    <Badge tone="ok">Verificado</Badge>
+                </div>
+                {LINES.map((item, i) => (
+                    <button
+                        key={item.ref}
+                        type="button"
+                        aria-pressed={i === active}
+                        onClick={() => setActive(i)}
+                        className="lp-line flex w-full items-center justify-between gap-4 border-t border-line px-5 py-4 text-left sm:px-6"
+                    >
+                        <span className="min-w-0">
+                            <span className="block truncate font-medium">{item.client}</span>
+                            <span className="font-mono text-xs text-muted">
+                                {item.ref} · {String(item.day).padStart(2, '0')}/12
+                            </span>
+                        </span>
+                        <Money cents={commission(item)} className="shrink-0 font-medium" />
+                    </button>
+                ))}
+                <div className="flex justify-between gap-4 border-t border-line px-5 py-3 text-sm text-muted sm:px-6">
+                    <span>Otras 7 ventas</span>
+                    <Money cents={REST_CENTS} />
+                </div>
+                <div className="flex justify-between gap-4 border-t border-line px-5 py-3 text-sm text-muted sm:px-6">
+                    <span>Premio por superar el objetivo</span>
+                    <Money cents={BONUS_CENTS} />
+                </div>
+                <div className="flex flex-wrap items-center justify-between gap-4 border-t border-line bg-base/60 px-5 py-5 sm:px-6">
+                    <Money cents={PAYOUT} className="text-3xl font-medium tracking-[-0.04em]" />
+                    <div className="flex gap-2">
+                        <a href="/demo/liquidacion.pdf" download className={buttonClass('primary', 'sm')}>
+                            Bajar el PDF
+                        </a>
+                        <a href="/demo/auditoria.csv" download className={buttonClass('secondary', 'sm')}>
+                            CSV
+                        </a>
+                    </div>
+                </div>
             </div>
         </div>
     );
 }
 
-function RubroCard() {
-    const shares = [
-        { name: 'Hardware', share: 40 },
-        { name: 'Software', share: 28 },
-        { name: 'Servicios', share: 19 },
-        { name: 'Insumos', share: 13 },
-    ];
-    const [on, setOn] = useState<Record<string, boolean>>({
-        Hardware: true,
-        Software: true,
-        Servicios: false,
-        Insumos: false,
-    });
-    return (
-        <Card className="flex flex-col gap-5">
-            <div>
-                <h3 className="text-lg font-medium tracking-[-0.02em]">Cada rubro paga lo suyo</h3>
-                <p className="mt-1 text-sm text-muted">Reglas por cliente o descripción clasifican cada venta.</p>
-            </div>
-            <div className="flex flex-wrap gap-2">
-                {shares.map((s) => (
-                    <Chip key={s.name} pressed={on[s.name]} onPressedChange={(v) => setOn({ ...on, [s.name]: v })}>
-                        {s.name}
-                    </Chip>
-                ))}
-            </div>
-            <div className="flex h-4 gap-1">
-                {shares.map((s) => (
-                    <span
-                        key={s.name}
-                        className={`rounded-full transition-[background-color,opacity] duration-200 ${on[s.name] ? 'bg-fg' : 'bg-line'}`}
-                        style={{ flex: s.share }}
-                        title={`${s.name} ${s.share}%`}
-                    />
-                ))}
-            </div>
-            <div className="mt-auto">
-                <p className="text-3xl font-medium tracking-[-0.04em] tabular-nums">
-                    {shares.filter((s) => on[s.name]).reduce((sum, s) => sum + s.share, 0)}%
-                </p>
-                <p className="mt-1 text-sm text-muted">de la comisión de diciembre sale de los rubros elegidos</p>
-            </div>
-        </Card>
-    );
-}
-
-const DAYS_DEC = 31;
-const TODAY = 9;
-
-function dayWeights(days: number, firstWeekday: number) {
-    return Array.from({ length: days }, (_, i) => {
-        const weekday = (firstWeekday + i) % 7;
-        const base = weekday === 0 ? 0.15 : weekday === 6 ? 0.45 : 1 + ((i * 7) % 5) * 0.08;
-        return i >= days - 4 ? base * 1.6 : base;
-    });
-}
-
-function cumulative(total: number, weights: number[]) {
-    const sum = weights.reduce((a, b) => a + b, 0);
-    let run = 0;
-    return weights.map((w) => {
-        run += w;
-        return Math.round((total * run) / sum);
-    });
-}
-
-const NOV_CUM = cumulative(totalFor('nov'), dayWeights(30, 0));
-const PROJECTED_CENTS = 502358460;
-const DEC_WEIGHTS = dayWeights(DAYS_DEC, 2);
-const DEC_SHAPE = cumulative(PROJECTED_CENTS, DEC_WEIGHTS);
-const DEC_ACTUAL = DEC_SHAPE.slice(0, TODAY).map((_, i) =>
-    Math.round((NOV_CUM[TODAY - 1] * 1.12 * DEC_SHAPE[i]) / DEC_SHAPE[TODAY - 1]),
-);
-const DEC_PROJECTED = DEC_SHAPE.map((cents, i) => {
-    if (i < TODAY) return DEC_ACTUAL[i];
-    const done = DEC_ACTUAL[TODAY - 1];
-    return Math.round(
-        done + ((cents - DEC_SHAPE[TODAY - 1]) * (PROJECTED_CENTS - done)) / (PROJECTED_CENTS - DEC_SHAPE[TODAY - 1]),
-    );
-});
-const SAME_DAYS_GAIN = Math.round((DEC_ACTUAL[TODAY - 1] / NOV_CUM[TODAY - 1] - 1) * 100);
-
-function millions(cents: number) {
-    return `$ ${(cents / 100_000_000).toLocaleString('es-AR', { minimumFractionDigits: 2, maximumFractionDigits: 2 })} M`;
-}
-
-const chartX = (day: number) => ((day - 1) / (DAYS_DEC - 1)) * 100;
-const chartY = (cents: number) => 100 - (cents / (PROJECTED_CENTS * 1.12)) * 100;
-
-function Marker({ day, cents, tone, live }: { day: number; cents: number; tone: Tone; live?: boolean }) {
-    return (
-        <span
-            className="lp-fade absolute flex -translate-x-1/2 -translate-y-1/2"
-            style={{ left: `${chartX(day)}%`, top: `${chartY(cents)}%` }}
-        >
-            <Gem tone={tone} live={live} />
-        </span>
-    );
-}
-
-function ProjectionCard() {
-    const [hover, setHover] = useState<number | null>(null);
-    const [seen, setSeen] = useState(false);
-    const chart = useRef<HTMLDivElement>(null);
-    useEffect(() => {
-        const node = chart.current;
-        if (!node) return;
-        const observer = new IntersectionObserver(
-            ([entry]) => {
-                if (entry.isIntersecting) {
-                    setSeen(true);
-                    observer.disconnect();
-                }
-            },
-            { threshold: 0.4 },
-        );
-        observer.observe(node);
-        return () => observer.disconnect();
-    }, []);
-    const px = chartX;
-    const py = chartY;
-    const path = (values: number[], from = 0) =>
-        values
-            .slice(from)
-            .map((v, i) => `${i === 0 ? 'M' : 'L'}${px(from + i + 1)},${py(v)}`)
-            .join(' ');
-    const spread = (day: number) => ((day - TODAY) / (DAYS_DEC - TODAY)) * 0.06;
-    const band = [
-        ...DEC_PROJECTED.slice(TODAY - 1).map(
-            (v, i) => `${i === 0 ? 'M' : 'L'}${px(TODAY + i)},${py(v * (1 + spread(TODAY + i)))}`,
-        ),
-        ...DEC_PROJECTED.slice(TODAY - 1)
-            .map((v, i) => `L${px(TODAY + i)},${py(v * (1 - spread(TODAY + i)))}`)
-            .reverse(),
-        'Z',
-    ].join(' ');
-    const area = `${path(DEC_ACTUAL)} L${px(TODAY)},100 L${px(1)},100 Z`;
-
-    const scrub = (clientX: number) => {
-        const box = chart.current?.getBoundingClientRect();
-        if (!box) return;
-        const ratio = Math.min(1, Math.max(0, (clientX - box.left) / box.width));
-        setHover(Math.round(ratio * (DAYS_DEC - 1)) + 1);
-    };
-    const day = hover ?? TODAY;
-    const dec = DEC_PROJECTED[day - 1];
-    const nov = NOV_CUM[Math.min(day, 30) - 1];
-
-    return (
-        <Card className="flex flex-col gap-5">
-            <div className="flex items-start justify-between gap-3">
-                <div>
-                    <h3 className="text-lg font-medium tracking-[-0.02em]">Sabés cuánto vas a pagar</h3>
-                    <p className="mt-1 text-sm text-muted">Al día {TODAY}, Liquida ya proyecta el cierre del mes.</p>
-                </div>
-                <Badge tone="accent">
-                    Día {TODAY} de {DAYS_DEC}
-                </Badge>
-            </div>
-
-            <div className="flex flex-wrap items-end justify-between gap-3">
-                <div>
-                    <p className="text-sm text-muted">Cierre proyectado</p>
-                    <p className="mt-2 text-3xl font-medium tracking-[-0.04em]">
-                        <Money cents={PROJECTED_CENTS} />
-                    </p>
-                </div>
-                <Badge tone="ok">+{SAME_DAYS_GAIN}% vs noviembre</Badge>
-            </div>
-
-            <div
-                ref={chart}
-                className={`lp-chart relative h-44 touch-pan-y select-none ${seen ? 'is-seen' : ''}`}
-                onPointerMove={(e) => scrub(e.clientX)}
-                onPointerDown={(e) => scrub(e.clientX)}
-                onPointerLeave={() => setHover(null)}
-                role="img"
-                aria-label={`Diciembre lleva ${millions(DEC_ACTUAL[TODAY - 1])} al día ${TODAY}, ${SAME_DAYS_GAIN}% más que noviembre en los mismos días. Proyección al cierre: ${millions(PROJECTED_CENTS)}.`}
-            >
-                <svg
-                    viewBox="0 0 100 100"
-                    preserveAspectRatio="none"
-                    className="absolute inset-0 h-full w-full overflow-visible"
-                >
-                    {[25, 50, 75].map((y) => (
-                        <line
-                            key={y}
-                            x1="0"
-                            x2="100"
-                            y1={y}
-                            y2={y}
-                            stroke="var(--color-line)"
-                            strokeDasharray="2 3"
-                            vectorEffect="non-scaling-stroke"
-                        />
-                    ))}
-                    <path d={band} fill="var(--color-accent)" fillOpacity="0.16" className="lp-fade" />
-                    <path
-                        d={path(NOV_CUM)}
-                        fill="none"
-                        stroke="var(--color-subtle)"
-                        strokeWidth="1.5"
-                        strokeDasharray="3 4"
-                        vectorEffect="non-scaling-stroke"
-                    />
-                    <path d={area} fill="var(--color-accent)" fillOpacity="0.25" className="lp-fade" />
-                    <path
-                        d={path(DEC_PROJECTED, TODAY - 1)}
-                        fill="none"
-                        stroke="var(--color-fg)"
-                        strokeOpacity="0.4"
-                        strokeWidth="2"
-                        strokeDasharray="5 5"
-                        vectorEffect="non-scaling-stroke"
-                        className="lp-fade"
-                    />
-                    <path
-                        d={path(DEC_ACTUAL)}
-                        fill="none"
-                        stroke="var(--color-fg)"
-                        strokeWidth="2.5"
-                        strokeLinecap="round"
-                        strokeLinejoin="round"
-                        vectorEffect="non-scaling-stroke"
-                        className="lp-draw"
-                    />
-                    {hover !== null && (
-                        <line
-                            x1={px(day)}
-                            x2={px(day)}
-                            y1="0"
-                            y2="100"
-                            stroke="var(--color-fg)"
-                            strokeOpacity="0.2"
-                            vectorEffect="non-scaling-stroke"
-                        />
-                    )}
-                </svg>
-
-                <Marker day={TODAY} cents={DEC_ACTUAL[TODAY - 1]} tone="accent" live />
-                <Marker day={DAYS_DEC} cents={PROJECTED_CENTS} tone="neutral" />
-                <span
-                    className="lp-fade absolute -translate-y-full pb-2 text-xs font-medium whitespace-nowrap tabular-nums"
-                    style={{ right: 0, top: `${py(PROJECTED_CENTS)}%` }}
-                >
-                    {millions(PROJECTED_CENTS)}
-                </span>
-                {hover !== null && <Marker day={day} cents={dec} tone="accent" />}
-            </div>
-
-            <p className="text-sm text-muted tabular-nums" aria-live="polite">
-                {hover === null ? (
-                    <>— diciembre · ┄ noviembre {millions(NOV_CUM[29])}</>
-                ) : (
-                    <>
-                        Día {day}
-                        {day > TODAY ? ' (proyectado)' : ''}:{' '}
-                        <span className="font-medium text-fg">diciembre {millions(dec)}</span>
-                        {day <= 30 && ` · noviembre ${millions(nov)}`}
-                    </>
-                )}
-            </p>
-        </Card>
-    );
-}
-
-function TrayCard() {
-    const [assigned, setAssigned] = useState<Record<string, string>>({
-        'Kiosco Don Pedro': '',
-        'Almacén La Esquina': '',
-    });
-    const pending = Object.values(assigned).filter((v) => !v).length;
-    const list = useRef<HTMLUListElement>(null);
-    const status = useRef<HTMLParagraphElement>(null);
-
-    const assign = (client: string, rubro: string) => {
-        setAssigned({ ...assigned, [client]: rubro });
-        requestAnimationFrame(() => {
-            const next = list.current?.querySelector<HTMLElement>('[role=combobox]') ?? status.current;
-            next?.focus();
-        });
-    };
-
-    return (
-        <Card className="flex flex-col gap-4">
-            <div className="flex items-start justify-between gap-3">
-                <div>
-                    <h3 className="text-lg font-medium tracking-[-0.02em]">Nada se escapa antes de pagar</h3>
-                    <p className="mt-1 text-sm text-muted">Una venta sin rubro espera en su bandeja.</p>
-                </div>
-                {pending > 0 ? <Count tone="dark">{pending}</Count> : <Badge tone="ok">Al día</Badge>}
-            </div>
-            <ul ref={list} className="flex flex-col gap-2">
-                {Object.entries(assigned).map(([client, value]) => (
-                    <li key={client} className="flex items-center justify-between gap-3 rounded-2xl bg-base px-3 py-2">
-                        <span className="min-w-0 truncate text-sm font-medium">{client}</span>
-                        {value ? (
-                            <Badge tone="ok">{value}</Badge>
-                        ) : (
-                            <Select
-                                label={`Rubro de ${client}`}
-                                value={'' as string}
-                                onChange={(v) => assign(client, v)}
-                                options={[
-                                    { value: '', label: 'Elegir rubro' },
-                                    { value: 'Insumos', label: 'Insumos' },
-                                    { value: 'Servicios', label: 'Servicios' },
-                                ]}
-                            />
-                        )}
-                    </li>
-                ))}
-            </ul>
-            <p ref={status} tabIndex={-1} aria-live="polite" className="text-sm text-muted outline-none">
-                {pending > 0
-                    ? `${pending} ${pending === 1 ? 'venta' : 'ventas'} sin rubro`
-                    : 'Diciembre está listo para cerrar.'}
-            </p>
-        </Card>
-    );
-}
-
-function PortalCard() {
-    const martin = REPS[0];
-    return (
-        <Card className="flex flex-col gap-4">
-            <div>
-                <h3 className="text-lg font-medium tracking-[-0.02em]">Cada vendedor ve la suya</h3>
-                <p className="mt-1 text-sm text-muted">Un link propio, solo lectura, con PDF y detalle en CSV.</p>
-            </div>
-            <div className="rounded-[20px] bg-base p-4">
-                <p className="text-sm text-muted">¡Hola, Martín!</p>
-                <p className="text-sm">Tu liquidación de diciembre</p>
-                <p className="mt-3 text-3xl font-medium tracking-[-0.04em]">
-                    <Money cents={martin.cents.dic} />
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                    <a href="/demo/liquidacion.pdf" download className={buttonClass('primary', 'sm')}>
-                        Descargar PDF
-                    </a>
-                    <a href="/demo/auditoria.csv" download className={buttonClass('secondary', 'sm')}>
-                        Detalle CSV
-                    </a>
-                </div>
-            </div>
-            <p className="text-xs text-subtle">
-                Son archivos de ejemplo reales: bajalos y mirá lo que recibe un vendedor.
-            </p>
-        </Card>
-    );
-}
-
 export default function Welcome() {
-    const [open, setOpen] = useState<string | null>(FAQ[0].q);
     return (
-        <div className="min-h-screen bg-base text-fg">
+        <div className="min-h-screen overflow-x-clip bg-base text-fg">
             <Head title="Liquidaciones de comisión para equipos de ventas">
                 <meta
                     name="description"
@@ -652,153 +188,90 @@ export default function Welcome() {
                     content="Del export de ventas a la liquidación de cada vendedor, verificada línea por línea."
                 />
             </Head>
-            <header className="sticky top-0 z-20 border-b border-line/70 bg-base/80 backdrop-blur-md">
-                <div className="mx-auto flex h-16 max-w-6xl items-center justify-between px-6">
-                    <Wordmark />
-                    <nav className="hidden items-center gap-1 md:flex">
-                        <a href="#como-funciona" className={buttonClass('ghost', 'sm')}>
-                            Cómo funciona
+            <section className="relative flex min-h-svh flex-col pb-40">
+                <DitherSea dolphin />
+                <header className="relative mx-auto flex h-20 w-full max-w-7xl items-center justify-between px-6">
+                    <Wordmark inverted />
+                    <div className="flex items-center gap-2">
+                        <Link href="/login" className={buttonClass('secondary', 'sm')}>
+                            Ingresar
+                        </Link>
+                    </div>
+                </header>
+                <div className="relative mx-auto mt-auto w-full max-w-7xl px-6 text-white">
+                    <h1 className="lp-rise max-w-2xl text-5xl font-medium tracking-[-0.05em] text-balance sm:text-7xl">
+                        Cada centavo, comprobado.
+                    </h1>
+                    <p className="lp-rise mt-5 max-w-md text-lg text-white/85 [--d:70ms]">
+                        Subís las ventas del mes y Liquida arma la liquidación de cada vendedor, con la cuenta a la
+                        vista.
+                    </p>
+                    <div className="lp-rise mt-8 flex flex-wrap gap-3 [--d:140ms]">
+                        <Link href="/register" className={buttonClass('accent', 'lg')}>
+                            Crear cuenta gratis
+                            <Arrow />
+                        </Link>
+                        <a href="#cuenta" className={buttonClass('secondary', 'lg')}>
+                            Ver una cuenta
                         </a>
-                        <a href="#funciones" className={buttonClass('ghost', 'sm')}>
-                            Funciones
-                        </a>
-                        <a href="#preguntas" className={buttonClass('ghost', 'sm')}>
-                            Preguntas
-                        </a>
-                        <a href="/demo/liquidacion.pdf" download className={buttonClass('ghost', 'sm')}>
-                            PDF de ejemplo
-                        </a>
-                    </nav>
-                    <AuthLinks size="sm" />
-                </div>
-            </header>
-
-            <section className="mx-auto max-w-6xl px-6 pt-20 pb-24 text-center">
-                <h1
-                    className="lp-rise mx-auto max-w-3xl text-5xl font-medium tracking-[-0.05em] text-balance sm:text-7xl"
-                    style={delay(0)}
-                >
-                    El cierre de comisiones, en una pantalla.
-                </h1>
-                <p className="lp-rise mx-auto mt-5 max-w-xl text-lg text-muted" style={delay(80)}>
-                    Subís el export de ventas y Liquida calcula la liquidación de cada vendedor. Probalo acá abajo:
-                    cambiá el mes, buscá un vendedor, filtrá por rubro.
-                </p>
-                <div className="lp-rise mt-8 flex justify-center gap-3" style={delay(160)}>
-                    <Link href="/register" className={buttonClass('accent', 'lg')}>
-                        Crear cuenta gratis
-                        <Arrow />
-                    </Link>
-                    <a href="#funciones" className={buttonClass('secondary', 'lg')}>
-                        Ver funciones
-                    </a>
-                </div>
-                <div className="mt-6 flex flex-wrap justify-center gap-2">
-                    <span className="lp-pop" style={delay(420)}>
-                        <Badge tone="ok">Verificado contra el export</Badge>
-                    </span>
-                    <span className="lp-pop" style={delay(500)}>
-                        <Badge tone="accent">PDF y CSV por vendedor</Badge>
-                    </span>
-                    <span className="lp-pop" style={delay(580)}>
-                        <Badge tone="neutral">Sin tarjeta</Badge>
-                    </span>
-                </div>
-                <div className="lp-float mt-16" style={delay(280)}>
-                    <CloseScreen />
+                    </div>
                 </div>
             </section>
 
-            <section id="como-funciona" className="mx-auto max-w-6xl scroll-mt-20 px-6 pt-12 pb-12">
-                <h2 className="max-w-xl text-4xl font-medium tracking-[-0.04em] text-balance">
-                    Del export al pago, en tres pasos.
+            <section id="cuenta" className="mx-auto max-w-7xl scroll-mt-8 px-6 py-20 sm:py-28">
+                <Ledger />
+            </section>
+
+            <section className="mx-auto max-w-7xl px-6 py-20 sm:py-28">
+                <h2 className="max-w-2xl text-4xl font-medium tracking-[-0.04em] text-balance sm:text-5xl">
+                    El cierre deja de comerte dos días.
                 </h2>
-                <ol className="mt-12 grid gap-4 md:grid-cols-3">
-                    {STEPS.map((step, i) => (
-                        <li key={step.title}>
-                            <Card className="flex h-full flex-col gap-4">
-                                <span>
-                                    <Count tone="dark">{i + 1}</Count>
-                                </span>
-                                <div>
-                                    <h3 className="text-lg font-medium tracking-[-0.02em]">{step.title}</h3>
-                                    <p className="mt-1 text-sm text-muted">{step.body}</p>
-                                </div>
-                                <p className="mt-auto rounded-2xl bg-base px-3 py-2 text-sm text-muted">
-                                    {step.detail}
-                                </p>
-                            </Card>
+                <ol className="mt-14">
+                    {STEPS.map((step) => (
+                        <li
+                            key={step.title}
+                            className="grid items-baseline gap-3 border-t border-line py-8 md:grid-cols-[1.1fr_1fr_auto] md:gap-10"
+                        >
+                            <h3 className="text-3xl font-medium tracking-[-0.03em]">{step.title}</h3>
+                            <p className="max-w-md text-muted">{step.body}</p>
+                            <div className="md:w-64 md:text-right">{step.proof}</div>
                         </li>
                     ))}
                 </ol>
             </section>
 
-            <section id="funciones" className="mx-auto max-w-6xl scroll-mt-20 px-6 py-24">
-                <h2 className="max-w-xl text-4xl font-medium tracking-[-0.04em] text-balance">
-                    Todo lo que hoy hacés en una planilla, verificado.
-                </h2>
-                <div className="mt-12 grid gap-4 md:grid-cols-2">
-                    <RubroCard />
-                    <ProjectionCard />
-                    <TrayCard />
-                    <PortalCard />
-                </div>
-            </section>
-
-            <section id="preguntas" className="mx-auto max-w-3xl scroll-mt-20 px-6 py-24">
-                <h2 className="text-center text-4xl font-medium tracking-[-0.04em]">Preguntas</h2>
-                <div className="mt-10 flex flex-col gap-2">
-                    {FAQ.map((item) => {
-                        const expanded = open === item.q;
-                        return (
-                            <div key={item.q} className="ds-card overflow-hidden p-0!">
-                                <button
-                                    type="button"
-                                    aria-expanded={expanded}
-                                    onClick={() => setOpen(expanded ? null : item.q)}
-                                    className="flex w-full items-center justify-between gap-4 px-5 py-4 text-left font-medium"
-                                >
+            <section className="mx-auto max-w-7xl px-6 py-20 sm:py-28">
+                <div className="grid gap-10 lg:grid-cols-[1fr_1.6fr] lg:gap-16">
+                    <h2 className="text-4xl font-medium tracking-[-0.04em] sm:text-5xl">Preguntas</h2>
+                    <div>
+                        {FAQ.map((item) => (
+                            <details key={item.q} name="faq" className="lp-faq border-t border-line">
+                                <summary className="flex cursor-pointer items-center justify-between gap-4 py-5 text-lg font-medium">
                                     {item.q}
-                                    <span
-                                        className={`text-muted transition-transform duration-200 ease-out ${expanded ? 'rotate-45' : ''}`}
-                                        aria-hidden="true"
-                                    >
+                                    <span aria-hidden="true" className="lp-faq__plus text-muted">
                                         +
                                     </span>
-                                </button>
-                                <div
-                                    className={`grid transition-[grid-template-rows] duration-250 ease-out ${expanded ? 'grid-rows-[1fr]' : 'grid-rows-[0fr]'}`}
-                                >
-                                    <p className="overflow-hidden px-5 text-muted">
-                                        <span className="block pb-4">{item.a}</span>
-                                    </p>
-                                </div>
-                            </div>
-                        );
-                    })}
+                                </summary>
+                                <p className="max-w-xl pb-6 text-muted">{item.a}</p>
+                            </details>
+                        ))}
+                    </div>
                 </div>
             </section>
 
-            <section className="mx-auto max-w-6xl px-6 pb-24">
-                <div
-                    className="flex flex-col items-start gap-6 rounded-[28px] px-8 py-12 text-white sm:px-12 md:flex-row md:items-center md:justify-between"
-                    style={{
-                        background: 'var(--ds-gloss-dark)',
-                        boxShadow: 'var(--ds-shadow-dark)',
-                    }}
-                >
-                    <div>
-                        <h2 className="text-3xl font-medium tracking-[-0.04em]">Cerrá enero con Liquida.</h2>
-                        <p className="mt-2 text-white/60">Creá la cuenta gratis y subí el primer export de ventas.</p>
-                    </div>
-                    <Link href="/register" className={buttonClass('accent', 'lg')}>
-                        Crear cuenta
+            <section className="relative mt-10 flex min-h-[640px] flex-col justify-end pt-52">
+                <DitherSea dissolveTop />
+                <div className="relative mx-auto w-full max-w-7xl px-6 pb-44 text-white">
+                    <h2 className="max-w-xl text-5xl font-medium tracking-[-0.05em] text-balance sm:text-7xl">
+                        Cerrá enero sin planilla.
+                    </h2>
+                    <Link href="/register" className={`${buttonClass('accent', 'lg')} mt-8`}>
+                        Crear cuenta gratis
                         <Arrow />
                     </Link>
                 </div>
             </section>
-
-            <footer className="mx-auto flex max-w-6xl items-center justify-between px-6 pb-12 text-sm text-subtle">
+            <footer className="mx-auto flex max-w-7xl items-center justify-between px-6 pt-4 pb-28 text-sm text-muted">
                 <Wordmark />
                 <span>© 2026 Liquida</span>
             </footer>

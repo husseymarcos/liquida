@@ -21,6 +21,11 @@
     --ds-subtle: #a1a1aa;
     --ds-accent: #5bdcf0;
 
+    --ds-sea-ink: #0b3b4d;
+    --ds-sea-deep: #0b7db8;
+    --ds-sea-cyan: #5bdcf0;
+    --ds-sea-foam: #f2fbfe;
+
     --ds-gloss-dark: linear-gradient(180deg, #2b2b30 0%, #18181b 100%);
     --ds-gloss-dark-hover: linear-gradient(180deg, #37373d 0%, #202024 100%);
     --ds-shadow-dark:
