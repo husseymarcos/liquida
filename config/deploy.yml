@@ -1,17 +1,17 @@
 service: liquida
-image: husseymarcos/liquida
+image: husseymarcos/liquida/app
 
 servers:
     web:
-        - 100.95.17.80
+        - bulbasaur
     worker:
         cmd: ./liquida queue:work --concurrency=2
         hosts:
-            - 100.95.17.80
+            - bulbasaur
     scheduler:
         cmd: ./liquida schedule:work
         hosts:
-            - 100.95.17.80
+            - bulbasaur
 
 proxy:
     ssl: true
@@ -26,7 +26,7 @@ registry:
     server: ghcr.io
     username: husseymarcos
     password:
-        - GHCR_TOKEN
+        - KAMAL_REGISTRY_PASSWORD
 
 builder:
     arch: amd64

@@ -7,7 +7,7 @@ on:
 
 concurrency:
     group: ci-${{ github.ref }}
-    cancel-in-progress: true
+    cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 permissions:
     contents: read
@@ -56,3 +56,12 @@ jobs:
             - run: npm run types:check
             - run: npm run check
             - run: npm run build
+
+    deploy:
+        needs: [go-lint, go-test, frontend]
+        if: github.ref == 'refs/heads/main'
+        permissions:
+            contents: read
+            packages: write
+        uses: husseymarcos/solarbeam/.github/workflows/deploy.yml@main
+        secrets: inherit
