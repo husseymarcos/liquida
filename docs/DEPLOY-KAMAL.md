@@ -48,8 +48,9 @@ cortado a la mitad deja tomado el lock de Kamal.
   `APP_KEY` y `RESEND_API_KEY`, con los mismos valores que producción. Si falta
   alguno, Solarbeam corta antes de deployar. `KAMAL_REGISTRY_PASSWORD` no va: lo
   completa con el `GITHUB_TOKEN` de la corrida.
-- **Permiso en GHCR**: el paquete `liquida` se creó a mano, así que hay que
-  darle Write a este repo en Package settings > Manage Actions access.
+- **Imagen en GHCR**: se llama `husseymarcos/liquida/app`, un paquete que crea el
+  primer deploy y por eso ya acepta a este repo. El paquete viejo, `liquida`, se
+  subió a mano y no lo acepta.
 
 ### A mano
 

@@ -1,5 +1,5 @@
 service: liquida
-image: husseymarcos/liquida
+image: husseymarcos/liquida/app
 
 servers:
     web:
