@@ -2,6 +2,7 @@ import { Link, router, useForm, usePage } from '@inertiajs/react';
 import { useState } from 'react';
 import type { FormEvent } from 'react';
 
+import { BultoInvite } from '../../components/BultoInvite';
 import { ImportStatusPill } from '../../components/importsUi';
 import { Select } from '../../components/system';
 import {
@@ -39,6 +40,7 @@ interface Props {
     adjustments: AdjustmentProp[];
     guardrails: Guardrails;
     canWrite: boolean;
+    inviteToBulto: boolean;
 }
 
 export default function Show({
@@ -51,6 +53,7 @@ export default function Show({
     adjustments,
     guardrails,
     canWrite,
+    inviteToBulto,
 }: Props) {
     const page = usePage();
     const errors = (page.props.errors ?? {}) as Record<string, string>;
@@ -189,6 +192,7 @@ export default function Show({
                 onSubmit={submitAdjustment}
                 deleteUrl={(id) => `${baseUrl}/adjustments/${id}`}
             />
+            {inviteToBulto ? <BultoInvite /> : null}
             <StatementsCard
                 workspaceId={workspace.id}
                 periodId={period.id}

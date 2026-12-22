@@ -15,6 +15,7 @@ import (
 	"app/handlers/designsystem"
 	"app/handlers/imports"
 	"app/handlers/importtemplates"
+	"app/handlers/partnerinvites"
 	"app/handlers/periods"
 	"app/handlers/plans"
 	"app/handlers/portal"
@@ -59,6 +60,8 @@ func Web(route *routing.Router, cfg *config.Config) {
 	})
 
 	signedIn := route.Middleware(auth.Authenticate{}, auth.RequireVerifiedEmail{})
+	signedIn.Get("/invitaciones/bulto", partnerinvites.Show).Name("partner_invite.show")
+	signedIn.Delete("/invitaciones/bulto", partnerinvites.Destroy).Name("partner_invite.destroy")
 	signedIn.Get("/workspaces/{workspace}", workspaces.Show).Name("workspaces.show")
 
 	signedIn.Post("/workspaces/{workspace}/import-template-previews", importtemplates.Preview).

@@ -24,6 +24,8 @@ type Workspace struct {
 	Currency          string    `json:"currency" db:",default"`
 	DefaultIvaRateBps int       `json:"default_iva_rate_bps" db:",default"`
 	LogoPath          *string   `json:"logo_path"`
+	SignupSource      *string   `json:"-"`
+	SignupPlacement   *string   `json:"-"`
 	CreatedAt         time.Time `json:"created_at"`
 	UpdatedAt         time.Time `json:"updated_at"`
 

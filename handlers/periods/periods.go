@@ -13,6 +13,7 @@ import (
 	"app/actions"
 	"app/handlers/shared"
 	"app/models"
+	"app/partnerinvite"
 )
 
 type importProp struct {
@@ -312,16 +313,22 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	inviteToBulto, err := partnerinvite.Show(r, models.CurrentUser(r), &period)
+	if err != nil {
+		return web.Fail(err)
+	}
+
 	return inertia.Render("Periods/Show", inertia.Props{
-		"workspace":   shared.Prop(workspace),
-		"period":      shared.ToPeriodProp(period),
-		"imports":     importProps,
-		"templates":   templateProps,
-		"reps":        repProps,
-		"statements":  statementProps,
-		"adjustments": adjustmentProps,
-		"guardrails":  ws.Guardrails,
-		"canWrite":    canWrite,
+		"inviteToBulto": inviteToBulto,
+		"workspace":     shared.Prop(workspace),
+		"period":        shared.ToPeriodProp(period),
+		"imports":       importProps,
+		"templates":     templateProps,
+		"reps":          repProps,
+		"statements":    statementProps,
+		"adjustments":   adjustmentProps,
+		"guardrails":    ws.Guardrails,
+		"canWrite":      canWrite,
 	})
 }
 
