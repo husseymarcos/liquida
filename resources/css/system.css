@@ -789,6 +789,70 @@
         opacity: 0.8;
         animation: ds-spin 0.7s linear infinite;
     }
+
+    .ds-rise {
+        animation: ds-rise 0.24s var(--ds-ease) both;
+    }
+
+    .ds-choice {
+        border-radius: 24px;
+        background: var(--ds-surface);
+        box-shadow: var(--ds-shadow-card);
+        text-align: left;
+        cursor: pointer;
+        transition: transform 0.14s ease-out;
+    }
+    .ds-choice:active {
+        transform: scale(0.985);
+    }
+    .ds-choice:focus-visible {
+        outline: 2px solid var(--ds-fg);
+        outline-offset: 3px;
+    }
+    .ds-choice[aria-pressed='true'] {
+        box-shadow:
+            var(--ds-shadow-card),
+            0 0 0 3px var(--ds-accent);
+    }
+
+    .ds-drop {
+        border: 2px dashed var(--ds-subtle);
+        border-radius: 24px;
+        transition:
+            background-color 0.15s ease-out,
+            border-color 0.15s ease-out;
+    }
+    .ds-drop[data-over] {
+        border-color: var(--ds-sea-deep);
+        background: var(--ds-accent-tint);
+    }
+
+    .ds-step-bar {
+        height: 6px;
+        border-radius: 999px;
+        background: var(--ds-line);
+        overflow: hidden;
+    }
+    .ds-step-bar::after {
+        content: '';
+        display: block;
+        height: 100%;
+        border-radius: inherit;
+        background: var(--ds-fg);
+        transform: scaleX(0);
+        transform-origin: left;
+        transition: transform 0.25s var(--ds-ease);
+    }
+    .ds-step-bar[data-done]::after {
+        transform: scaleX(1);
+    }
+}
+
+@keyframes ds-rise {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
 }
 
 @keyframes ds-ping {
@@ -845,13 +909,17 @@
     .ds-seg__thumb,
     .ds-select__chevron,
     .ds-menu__item,
-    .ds-column {
+    .ds-column,
+    .ds-choice,
+    .ds-drop,
+    .ds-step-bar::after {
         transition: none;
     }
     .ds-gem--live::after,
     .ds-select__menu,
     .ds-select__tick,
-    .ds-menu__list {
+    .ds-menu__list,
+    .ds-rise {
         animation: none;
     }
     .ds-sticker,

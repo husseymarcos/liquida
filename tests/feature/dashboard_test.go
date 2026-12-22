@@ -149,7 +149,7 @@ func TestDashboardForEmptyWorkspace(t *testing.T) {
 	client := tests.New(t)
 	fix := buildAdminWorkspace(t, client)
 
-	resp := client.ActingAs(&fix.owner).Get(workspaceURL(fix.workspace.ID, "")).AssertOK().AssertInertia("Workspaces/Show")
+	resp := client.ActingAs(&fix.member).Get(workspaceURL(fix.workspace.ID, "")).AssertOK().AssertInertia("Workspaces/Show")
 	dash := resp.Prop[actions.Dashboard]("dashboard")
 	if dash.Period != nil || len(dash.Periods) != 0 || len(dash.Reps) != 0 {
 		t.Errorf("dashboard = %+v, want empty", dash)

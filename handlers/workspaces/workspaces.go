@@ -36,6 +36,20 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	if dashboard.Period == nil {
+		canSetUp, err := auth.Can(r, models.CreatePeriod(workspace.ID))
+		if err != nil {
+			return web.Fail(err)
+		}
+		awaits, err := actions.AwaitsOnboarding(r, workspace.ID)
+		if err != nil {
+			return web.Fail(err)
+		}
+		if canSetUp && awaits {
+			return web.RedirectRoute("workspaces.onboarding.create", "workspace", workspace.ID)
+		}
+	}
+
 	return inertia.Render("Workspaces/Show", inertia.Props{
 		"workspace": shared.Prop(workspace),
 		"dashboard": dashboard,

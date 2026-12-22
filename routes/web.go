@@ -15,6 +15,8 @@ import (
 	"app/handlers/designsystem"
 	"app/handlers/imports"
 	"app/handlers/importtemplates"
+	"app/handlers/onboarding"
+	"app/handlers/onboardingpreviews"
 	"app/handlers/partnerinvites"
 	"app/handlers/periods"
 	"app/handlers/plans"
@@ -63,6 +65,12 @@ func Web(route *routing.Router, cfg *config.Config) {
 	signedIn.Get("/invitaciones/bulto", partnerinvites.Show).Name("partner_invite.show")
 	signedIn.Delete("/invitaciones/bulto", partnerinvites.Destroy).Name("partner_invite.destroy")
 	signedIn.Get("/workspaces/{workspace}", workspaces.Show).Name("workspaces.show")
+
+	signedIn.Get("/workspaces/{workspace}/onboarding", onboarding.Create).Name("workspaces.onboarding.create")
+	signedIn.Post("/workspaces/{workspace}/onboarding", onboarding.Store).Name("workspaces.onboarding.store")
+	signedIn.Get("/workspaces/{workspace}/onboarding/{period}", onboarding.Show).Name("workspaces.onboarding.show")
+	signedIn.Post("/workspaces/{workspace}/onboarding-previews", onboardingpreviews.Store).
+		Name("workspaces.onboarding_previews.store")
 
 	signedIn.Post("/workspaces/{workspace}/import-template-previews", importtemplates.Preview).
 		Name("workspaces.import_template_previews.store")
