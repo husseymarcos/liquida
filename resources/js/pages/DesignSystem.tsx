@@ -3,6 +3,7 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import liquidaIcon from '../../images/liquida-icon.webp';
+import DitherSea from '../components/DitherSea';
 import { ArrowUpRight, Eye, FileUp, More, Receipt, Users } from '../components/icons';
 import {
     Badge,
@@ -413,6 +414,15 @@ export default function DesignSystem() {
                             Incluye <Money cents={-1250000} className="text-fg" /> en ajustes
                         </p>
                     </Row>
+
+                    <Wide
+                        name="DitherSea"
+                        note="El mar de la marca, en vivo. Solo en portadas y cierres de página, con texto blanco a la izquierda; nunca detrás de datos."
+                    >
+                        <div className="relative h-[640px] overflow-hidden">
+                            <DitherSea dolphin />
+                        </div>
+                    </Wide>
 
                     <Wide
                         name="Card"
