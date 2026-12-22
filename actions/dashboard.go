@@ -17,6 +17,8 @@ const dashboardPeriodChips = 4
 
 const dashboardActivity = 4
 
+const dashboardTopSales = 5
+
 type Dashboard struct {
 	Periods    []DashboardPeriod   `json:"periods"`
 	Period     *DashboardPeriod    `json:"period"`
@@ -24,16 +26,18 @@ type Dashboard struct {
 	Pacing     *DashboardPacing    `json:"pacing"`
 	Categories []DashboardCategory `json:"categories"`
 	Reps       []DashboardRep      `json:"reps"`
+	Daily      DashboardDaily      `json:"daily"`
 	Checks     DashboardChecks     `json:"checks"`
 	Activity   []DashboardActivity `json:"activity"`
 }
 
 type DashboardPeriod struct {
-	ID        int64               `json:"id"`
-	YearMonth string              `json:"year_month"`
-	Label     string              `json:"label"`
-	Status    models.PeriodStatus `json:"status"`
-	ClosedAt  *time.Time          `json:"closed_at"`
+	ID             int64               `json:"id"`
+	YearMonth      string              `json:"year_month"`
+	Label          string              `json:"label"`
+	Status         models.PeriodStatus `json:"status"`
+	ClosedAt       *time.Time          `json:"closed_at"`
+	NetPayoutCents int64               `json:"net_payout_cents"`
 }
 
 type DashboardTotals struct {
@@ -58,18 +62,38 @@ type DashboardPacing struct {
 }
 
 type DashboardCategory struct {
-	Name            string `json:"name"`
+	Name            string          `json:"name"`
+	CommissionCents int64           `json:"commission_cents"`
+	ShareBps        int64           `json:"share_bps"`
+	SaleCount       int             `json:"sale_count"`
+	TopSales        []DashboardSale `json:"top_sales"`
+}
+
+type DashboardSale struct {
+	LineID          int64  `json:"line_id"`
+	Client          string `json:"client"`
+	RateBps         int    `json:"rate_bps"`
 	CommissionCents int64  `json:"commission_cents"`
-	ShareBps        int64  `json:"share_bps"`
+}
+
+type DashboardDay struct {
+	CommissionCents int64 `json:"commission_cents"`
+	SaleCount       int   `json:"sale_count"`
+}
+
+type DashboardDaily struct {
+	Current  []DashboardDay `json:"current"`
+	Previous []DashboardDay `json:"previous"`
 }
 
 type DashboardRep struct {
-	ID              int64  `json:"id"`
-	Code            string `json:"code"`
-	Name            string `json:"name"`
-	CommissionCents int64  `json:"commission_cents"`
-	NetPayoutCents  int64  `json:"net_payout_cents"`
-	ShareBps        int64  `json:"share_bps"`
+	ID              int64            `json:"id"`
+	Code            string           `json:"code"`
+	Name            string           `json:"name"`
+	CommissionCents int64            `json:"commission_cents"`
+	NetPayoutCents  int64            `json:"net_payout_cents"`
+	ShareBps        int64            `json:"share_bps"`
+	CategoryCents   map[string]int64 `json:"category_cents"`
 }
 
 type DashboardChecks struct {
@@ -104,6 +128,7 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 		Categories: []DashboardCategory{},
 		Reps:       []DashboardRep{},
 		Activity:   []DashboardActivity{},
+		Daily:      DashboardDaily{Current: []DashboardDay{}, Previous: []DashboardDay{}},
 		Checks:     DashboardChecks{Warnings: []GuardrailWarning{}},
 	}
 	if len(periods) == 0 {
@@ -124,8 +149,17 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 	}
 	sort.SliceStable(dash.Periods, func(i, j int) bool { return dash.Periods[i].YearMonth < dash.Periods[j].YearMonth })
 
+	netByPeriod, err := netPayoutByPeriod(ctx, workspace.ID, dash.Periods)
+	if err != nil {
+		return Dashboard{}, err
+	}
+	for i := range dash.Periods {
+		dash.Periods[i].NetPayoutCents = netByPeriod[dash.Periods[i].ID]
+	}
+
 	period := periods[selected]
 	current := toDashboardPeriod(period)
+	current.NetPayoutCents = netByPeriod[period.ID]
 	dash.Period = &current
 
 	var previous *models.Period
@@ -153,6 +187,10 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 	lines := lineDetails(snap.lines, txnByID)
 	dash.Totals, dash.Reps = summarizeStatements(snap.statements, repByID)
 	dash.Categories = commissionByCategory(lines, dash.Totals.CommissionCents)
+	assignRepCategories(dash.Reps, snap.statements, lines)
+	if dash.Daily.Current, err = commissionByDay(period.YearMonth, lines); err != nil {
+		return Dashboard{}, err
+	}
 	dash.Totals.TransactionCount = len(snap.inputs.txns)
 
 	var previousLines []StatementLineDetail
@@ -162,6 +200,9 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 			return Dashboard{}, err
 		}
 		previousLines = pl
+		if dash.Daily.Previous, err = commissionByDay(previous.YearMonth, previousLines); err != nil {
+			return Dashboard{}, err
+		}
 		label := PeriodLabelES(previous.YearMonth)
 		var commissionCents, grossCents int64
 		for _, stmt := range previousStatements {
@@ -270,25 +311,43 @@ func summarizeStatements(statements []models.Statement, repByID map[int64]models
 	return totals, reps
 }
 
+func dashboardCategoryName(line StatementLineDetail) string {
+	name := strings.TrimSpace(line.Category)
+	if name == "" || strings.EqualFold(name, commission.UnclassifiedCategory) {
+		return "Sin rubro"
+	}
+	return name
+}
+
 func commissionByCategory(lines []StatementLineDetail, totalCents int64) []DashboardCategory {
-	byName := map[string]int64{}
+	byName := map[string]*DashboardCategory{}
 	for _, line := range lines {
 		if line.Line.TransactionID == nil {
 			continue
 		}
-		name := commission.UnclassifiedCategory
-		if strings.TrimSpace(line.Category) != "" {
-			name = line.Category
+		name := dashboardCategoryName(line)
+		category, ok := byName[name]
+		if !ok {
+			category = &DashboardCategory{Name: name}
+			byName[name] = category
 		}
-		byName[name] += line.Line.CommissionCents
+		category.CommissionCents += line.Line.CommissionCents
+		category.SaleCount++
+		category.TopSales = append(category.TopSales, DashboardSale{
+			LineID:          line.Line.ID,
+			Client:          line.ClientName,
+			RateBps:         line.Line.EffectiveRateBps,
+			CommissionCents: line.Line.CommissionCents,
+		})
 	}
 	categories := make([]DashboardCategory, 0, len(byName))
-	for name, cents := range byName {
-		if strings.EqualFold(name, commission.UnclassifiedCategory) {
-			name = "Sin rubro"
-		}
-		share, _ := commission.ShareBps(cents, totalCents)
-		categories = append(categories, DashboardCategory{Name: name, CommissionCents: cents, ShareBps: share})
+	for _, category := range byName {
+		category.ShareBps, _ = commission.ShareBps(category.CommissionCents, totalCents)
+		sort.SliceStable(category.TopSales, func(i, j int) bool {
+			return category.TopSales[i].CommissionCents > category.TopSales[j].CommissionCents
+		})
+		category.TopSales = category.TopSales[:min(len(category.TopSales), dashboardTopSales)]
+		categories = append(categories, *category)
 	}
 	sort.Slice(categories, func(i, j int) bool {
 		if categories[i].CommissionCents != categories[j].CommissionCents {
@@ -297,6 +356,70 @@ func commissionByCategory(lines []StatementLineDetail, totalCents int64) []Dashb
 		return categories[i].Name < categories[j].Name
 	})
 	return categories
+}
+
+func assignRepCategories(reps []DashboardRep, statements []models.Statement, lines []StatementLineDetail) {
+	repByStatement := make(map[int64]int64, len(statements))
+	for _, stmt := range statements {
+		repByStatement[stmt.ID] = stmt.RepID
+	}
+	centsByRep := map[int64]map[string]int64{}
+	for _, line := range lines {
+		if line.Line.TransactionID == nil {
+			continue
+		}
+		repID := repByStatement[line.Line.StatementID]
+		if centsByRep[repID] == nil {
+			centsByRep[repID] = map[string]int64{}
+		}
+		centsByRep[repID][dashboardCategoryName(line)] += line.Line.CommissionCents
+	}
+	for i := range reps {
+		reps[i].CategoryCents = centsByRep[reps[i].ID]
+		if reps[i].CategoryCents == nil {
+			reps[i].CategoryCents = map[string]int64{}
+		}
+	}
+}
+
+func commissionByDay(yearMonth string, lines []StatementLineDetail) ([]DashboardDay, error) {
+	month, err := time.Parse("2006-01", yearMonth)
+	if err != nil {
+		return nil, err
+	}
+	days := make([]DashboardDay, month.AddDate(0, 1, -1).Day())
+	for _, line := range lines {
+		if line.Line.TransactionID == nil {
+			continue
+		}
+		occurredOn, err := time.Parse("2006-01-02", line.OccurredOn)
+		if err != nil {
+			continue
+		}
+		day := &days[min(occurredOn.Day(), len(days))-1]
+		day.CommissionCents += line.Line.CommissionCents
+		day.SaleCount++
+	}
+	return days, nil
+}
+
+func netPayoutByPeriod(ctx context.Context, workspaceID int64, periods []DashboardPeriod) (map[int64]int64, error) {
+	ids := make([]int64, len(periods))
+	for i, period := range periods {
+		ids[i] = period.ID
+	}
+	statements, err := model.Query[models.Statement]().
+		WhereEq("workspace_id", workspaceID).
+		WhereIn("period_id", ids).
+		Get(ctx)
+	if err != nil {
+		return nil, err
+	}
+	net := make(map[int64]int64, len(periods))
+	for _, stmt := range statements {
+		net[stmt.PeriodID] += stmt.NetPayoutCents
+	}
+	return net, nil
 }
 
 func dashboardPacing(period models.Period, lines []StatementLineDetail, previous *models.Period, previousLines []StatementLineDetail) (*DashboardPacing, *int64, error) {

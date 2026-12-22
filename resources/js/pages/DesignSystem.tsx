@@ -3,8 +3,9 @@ import { useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 
 import liquidaIcon from '../../images/liquida-icon.webp';
+import { DayBars, PaceLine, RankBar, ShareStack } from '../components/charts';
 import DitherSea from '../components/DitherSea';
-import { ArrowUpRight, Eye, FileUp, More, Receipt, Users } from '../components/icons';
+import { ArrowUpRight, Eye, FileUp, More, Receipt, Users, Wave } from '../components/icons';
 import {
     Badge,
     Button,
@@ -19,10 +20,12 @@ import {
     Money,
     RemovableChip,
     SearchInput,
+    SectionMenu,
     SegmentedControl,
     Select,
 } from '../components/system';
 import type { Tone } from '../components/system';
+import { formatCents } from '../lib/format';
 
 const NEUTRALS = [
     { name: 'base', hex: '#F4F4F5', use: 'Fondo de la app' },
@@ -63,6 +66,9 @@ const ESTADOS = [
     { value: 'calculated', label: 'Calculado', tone: 'warn' },
     { value: 'closed', label: 'Cerrado', tone: 'ok' },
 ] as const;
+
+const DAILY = [320000, 280000, 560000, 510000, 1410000, 190000, 210000, ...Array.from({ length: 23 }, () => 0)];
+const DAILY_BEFORE = Array.from({ length: 30 }, (_, day) => 180000 + (day % 5) * 60000);
 
 function Row({ name, note, children }: { name: string; note?: string; children: ReactNode }) {
     return (
@@ -421,6 +427,79 @@ export default function DesignSystem() {
                     >
                         <div className="relative h-[640px] overflow-hidden">
                             <DitherSea dolphin />
+                        </div>
+                    </Wide>
+
+                    <Row
+                        name="SectionMenu"
+                        note="El título de la sección es el menú. Flechas para moverse, Esc para cerrar."
+                    >
+                        <SectionMenu
+                            title="Inicio"
+                            subtitle="Distribuidora Andina"
+                            items={[
+                                { label: 'Componentes', href: '/design-system', icon: <Wave />, current: true },
+                                { label: 'Portada', href: '/', icon: <Receipt />, current: false },
+                            ]}
+                        />
+                    </Row>
+
+                    <Wide
+                        name="Gráficos"
+                        note="DayBars, PaceLine, RankBar y ShareStack. Un solo tono de marca; el pico lleva su etiqueta negra."
+                    >
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <Card>
+                                <DayBars
+                                    values={DAILY}
+                                    lastDay={7}
+                                    label="Comisión por día"
+                                    describe={(day) => `Día ${day + 1}: ${formatCents(DAILY[day])}`}
+                                    tooltip={(day) => (
+                                        <>
+                                            Día {day + 1}: <Money cents={DAILY[day]} />
+                                        </>
+                                    )}
+                                />
+                            </Card>
+                            <Card className="flex flex-col">
+                                <PaceLine
+                                    current={DAILY}
+                                    previous={DAILY_BEFORE}
+                                    lastDay={7}
+                                    projected={9500000}
+                                    label="Comisión acumulada"
+                                />
+                            </Card>
+                            <Card className="flex flex-col gap-5">
+                                <RankBar label="Martín Gómez" value={<Money cents={12251034} />} share={1} />
+                                <RankBar label="Sofía Herrera" value={<Money cents={8754727} />} share={0.71} />
+                            </Card>
+                            <Card className="flex h-56 flex-col">
+                                <ShareStack
+                                    shares={[
+                                        { name: 'Software', share_bps: 4700 },
+                                        { name: 'Insumos', share_bps: 2400 },
+                                        { name: 'Servicios', share_bps: 1700 },
+                                        { name: 'Hardware', share_bps: 1200 },
+                                    ]}
+                                />
+                            </Card>
+                        </div>
+                    </Wide>
+
+                    <Wide name="Paneles" note="Celeste para el monto principal, oscuro para lo que falta decidir.">
+                        <div className="grid gap-4 md:grid-cols-2">
+                            <div className="ds-panel-sea p-6">
+                                <p className="text-sm">Total a liquidar</p>
+                                <p className="mt-2 text-3xl font-medium tracking-[-0.03em]">
+                                    <Money cents={418632050} />
+                                </p>
+                            </div>
+                            <div className="ds-panel-dark p-6">
+                                <p className="mb-4 text-sm">Cierre</p>
+                                <Button variant="accent">Revisar y cerrar</Button>
+                            </div>
                         </div>
                     </Wide>
 
