@@ -1,0 +1,15 @@
+package shared
+
+import (
+	"go.laravel.com/validation"
+	"go.laravel.com/validation/rule"
+)
+
+func SalesFileRules() []validation.Rule {
+	return []validation.Rule{
+		rule.Bail,
+		rule.Required.Message("Elegí el archivo con las ventas."),
+		rule.Extensions("csv", "tsv", "txt").Message("Necesitamos un CSV. En Excel: Archivo, Guardar como, CSV."),
+		rule.Max(16384).Message("El archivo supera los 16 MB."),
+	}
+}

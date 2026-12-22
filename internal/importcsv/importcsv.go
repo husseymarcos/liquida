@@ -2,6 +2,7 @@ package importcsv
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/csv"
 	"errors"
 	"fmt"
@@ -12,6 +13,7 @@ import (
 	"unicode/utf8"
 
 	"go.laravel.com/date"
+	"golang.org/x/text/encoding/charmap"
 )
 
 type LogicalField string
@@ -318,9 +320,10 @@ type ParsedRow struct {
 }
 
 type Result struct {
-	Rows         []ParsedRow
-	TotalRows    int
-	ExcludedRows int
+	Rows             []ParsedRow
+	TotalRows        int
+	ExcludedRows     int
+	ExcludedStatuses map[string]int
 }
 
 type ParseError struct {
@@ -415,7 +418,7 @@ func Parse(r io.Reader, mapping ColumnMapping, filters FilterRules) (Result, err
 		}
 	}
 
-	var result Result
+	result := Result{ExcludedStatuses: map[string]int{}}
 	var rowErrors []string
 	line := 1
 	for {
@@ -439,6 +442,7 @@ func Parse(r io.Reader, mapping ColumnMapping, filters FilterRules) (Result, err
 		}
 		if filters.Excluded(raw) {
 			result.ExcludedRows++
+			result.ExcludedStatuses[raw[FieldStatus]]++
 			continue
 		}
 		if len(row) <= maxIndex {
@@ -521,7 +525,16 @@ func cleanCells(row []string) []string {
 }
 
 func newCSVReader(r io.Reader) (*csv.Reader, error) {
-	buffered := bufio.NewReader(r)
+	content, err := io.ReadAll(r)
+	if err != nil {
+		return nil, fmt.Errorf("no se pudo leer el archivo: %w", err)
+	}
+	if !utf8.Valid(content) {
+		if content, err = charmap.Windows1252.NewDecoder().Bytes(content); err != nil {
+			return nil, fmt.Errorf("no se pudo leer el archivo: %w", err)
+		}
+	}
+	buffered := bufio.NewReader(bytes.NewReader(content))
 	firstLine, err := buffered.ReadString('\n')
 	if err != nil && !errors.Is(err, io.EOF) {
 		return nil, fmt.Errorf("no se pudo leer el archivo: %w", err)
