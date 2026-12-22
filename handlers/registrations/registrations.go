@@ -18,6 +18,7 @@ import (
 
 	"app/mails"
 	"app/models"
+	"app/signuporigin"
 )
 
 type SignUp struct {
@@ -66,6 +67,7 @@ func Store(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	source, placement := signuporigin.Of(r)
 	user := models.User{Name: strings.TrimSpace(form.Name), Email: form.Email, Password: hashed}
 	var workspace models.Workspace
 	err = db.Transaction(r, func(tx context.Context) error {
@@ -76,7 +78,7 @@ func Store(r *web.Request) *web.Response {
 		if err != nil {
 			return err
 		}
-		workspace = models.Workspace{Name: strings.TrimSpace(form.WorkspaceName), Slug: slug, Currency: "ARS", DefaultIvaRateBps: 2100}
+		workspace = models.Workspace{Name: strings.TrimSpace(form.WorkspaceName), Slug: slug, Currency: "ARS", DefaultIvaRateBps: 2100, SignupSource: source, SignupPlacement: placement}
 		if err := model.Create(tx, &workspace); err != nil {
 			return err
 		}

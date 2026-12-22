@@ -20,4 +20,6 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000014_create_adjustments_table", Run: createAdjustmentsTable},
 	{Name: "0001_01_01_000015_add_snapshot_columns_to_statement_lines_table", Run: addSnapshotColumnsToStatementLinesTable},
 	{Name: "0001_01_01_000016_verify_existing_users", Run: verifyExistingUsers},
+	{Name: "0001_01_01_000017_add_signup_source_to_workspaces_table", Run: addSignupSourceToWorkspacesTable},
+	{Name: "0001_01_01_000018_create_partner_invites_table", Run: createPartnerInvitesTable},
 }
