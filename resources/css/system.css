@@ -20,6 +20,8 @@
     --ds-muted: #71717a;
     --ds-subtle: #a1a1aa;
     --ds-accent: #5bdcf0;
+    --ds-accent-ink: #07384d;
+    --ds-accent-tint: color-mix(in oklab, var(--ds-accent) 30%, var(--ds-surface));
 
     --ds-sea-ink: #0b3b4d;
     --ds-sea-deep: #0b7db8;
@@ -682,6 +684,102 @@
         box-shadow: var(--ds-shadow-dark);
     }
 
+    .ds-panel-sea {
+        border-radius: 24px;
+        color: var(--ds-accent-ink);
+        background: linear-gradient(180deg, var(--ds-accent) 0%, #2fb9e6 100%);
+    }
+
+    .ds-menu {
+        position: relative;
+        min-width: 0;
+    }
+    .ds-menu__trigger {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        max-width: 100%;
+        border-radius: 16px;
+        text-align: left;
+        cursor: pointer;
+    }
+    .ds-menu__trigger .ds-select__chevron {
+        margin-left: 0;
+        flex-shrink: 0;
+        width: 20px;
+        height: 20px;
+    }
+    .ds-menu__trigger[aria-expanded='true'] .ds-select__chevron {
+        transform: rotate(180deg);
+    }
+    .ds-menu__list {
+        position: absolute;
+        z-index: 50;
+        top: calc(100% + 12px);
+        left: 0;
+        width: 256px;
+        padding: 8px;
+        border-radius: 24px;
+        background: var(--ds-surface);
+        box-shadow: var(--ds-shadow-menu);
+        transform-origin: 24px 0;
+        animation: ds-pop 0.16s ease-out;
+    }
+    .ds-menu__item {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        padding: 12px 14px;
+        border-radius: 16px;
+        font-weight: 500;
+        transition: background-color 0.12s ease-out;
+    }
+    .ds-menu__item > svg {
+        width: 20px;
+        height: 20px;
+        flex-shrink: 0;
+    }
+    .ds-menu__item:hover {
+        background: var(--ds-bg);
+    }
+    .ds-menu__item[aria-current='page'] {
+        color: var(--ds-accent-ink);
+        background: var(--ds-accent-tint);
+    }
+    .ds-menu__trigger:focus-visible,
+    .ds-menu__item:focus-visible,
+    .ds-day-bars:focus-visible,
+    .ds-column:focus-visible {
+        outline: 2px solid var(--ds-fg);
+        outline-offset: -2px;
+    }
+    .ds-day-bars:focus-visible,
+    .ds-menu__trigger:focus-visible {
+        outline-offset: 4px;
+    }
+
+    .ds-column {
+        border-radius: 24px;
+        transition: background-color 0.15s ease-out;
+    }
+    .ds-column:hover {
+        background: rgb(255 255 255 / 0.18);
+    }
+    .ds-column[aria-current='page'] {
+        background: rgb(255 255 255 / 0.28);
+    }
+
+    .ds-pill-bar {
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--ds-accent) 60%, var(--ds-surface));
+    }
+    .ds-pill-bar[data-active] {
+        background: linear-gradient(180deg, #2fb9e6 0%, var(--ds-accent) 100%);
+    }
+    .ds-share {
+        background: color-mix(in oklab, var(--ds-accent) var(--shade), var(--ds-surface));
+    }
+
     .ds-spinner {
         width: 15px;
         height: 15px;
@@ -718,6 +816,24 @@
     }
 }
 
+::view-transition-group(ds-tile) {
+    animation-duration: 0.28s;
+    animation-timing-function: cubic-bezier(0.22, 1, 0.36, 1);
+}
+::view-transition-old(ds-tile),
+::view-transition-new(ds-tile) {
+    height: 100%;
+    overflow: clip;
+    object-fit: none;
+    object-position: top left;
+    border-radius: 24px;
+    animation-duration: 0.18s;
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+    animation-duration: 0.18s;
+}
+
 @media (prefers-reduced-motion: reduce) {
     .ds-btn,
     .ds-icon-btn,
@@ -727,12 +843,15 @@
     .ds-chip,
     .ds-chip__check,
     .ds-seg__thumb,
-    .ds-select__chevron {
+    .ds-select__chevron,
+    .ds-menu__item,
+    .ds-column {
         transition: none;
     }
     .ds-gem--live::after,
     .ds-select__menu,
-    .ds-select__tick {
+    .ds-select__tick,
+    .ds-menu__list {
         animation: none;
     }
     .ds-sticker,

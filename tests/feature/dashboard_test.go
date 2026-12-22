@@ -3,6 +3,7 @@ package feature_test
 import (
 	"fmt"
 	"net/url"
+	"reflect"
 	"testing"
 
 	"go.laravel.com/db"
@@ -69,7 +70,7 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 		t.Fatalf("period = %+v, want november", dash.Period)
 	}
 	if len(dash.Periods) != 2 || dash.Periods[0].ID != w.period.ID || dash.Periods[1].ID != november.ID {
-		t.Errorf("period chips = %+v, want october then november", dash.Periods)
+		t.Fatalf("period chips = %+v, want october then november", dash.Periods)
 	}
 
 	totals := dash.Totals
@@ -90,10 +91,26 @@ func TestDashboardDefaultsToLatestPeriodWithPacing(t *testing.T) {
 	}
 
 	if len(dash.Reps) != 2 || dash.Reps[0].Name != "Ana" || dash.Reps[0].NetPayoutCents != 20000 || dash.Reps[0].ShareBps != 8000 {
-		t.Errorf("reps = %+v, want Ana first with 200,00 and 80%%", dash.Reps)
+		t.Fatalf("reps = %+v, want Ana first with 200,00 and 80%%", dash.Reps)
 	}
 	if len(dash.Categories) != 2 || dash.Categories[0].Name != "Software" || dash.Categories[0].ShareBps != 8000 {
-		t.Errorf("categories = %+v, want Software first at 80%%", dash.Categories)
+		t.Fatalf("categories = %+v, want Software first at 80%%", dash.Categories)
+	}
+
+	if software := dash.Categories[0]; software.SaleCount != 1 || len(software.TopSales) != 1 || software.TopSales[0].Client != "Cliente A" || software.TopSales[0].CommissionCents != 20000 {
+		t.Errorf("software sales = %+v, want the one sale to Cliente A", software)
+	}
+	if want := map[string]int64{"Software": 20000}; !reflect.DeepEqual(dash.Reps[0].CategoryCents, want) {
+		t.Errorf("Ana by category = %v, want %v", dash.Reps[0].CategoryCents, want)
+	}
+	if len(dash.Daily.Current) != 30 || dash.Daily.Current[1] != (actions.DashboardDay{CommissionCents: 20000, SaleCount: 1}) || dash.Daily.Current[2].CommissionCents != 5000 {
+		t.Fatalf("daily = %+v, want 200,00 on day 2 and 50,00 on day 3", dash.Daily.Current)
+	}
+	if len(dash.Daily.Previous) != 31 || dash.Daily.Previous[0].CommissionCents != 10000 {
+		t.Fatalf("previous daily = %+v, want october starting with 100,00", dash.Daily.Previous)
+	}
+	if dash.Periods[0].NetPayoutCents != 20000 || dash.Periods[1].NetPayoutCents != 25000 {
+		t.Errorf("period nets = %+v, want 20000 then 25000", dash.Periods)
 	}
 
 	if dash.Pacing == nil || dash.Pacing.ThroughDay != 3 || dash.Pacing.DaysInMonth != 30 || dash.Pacing.ProjectedCommissionCents != 250000 {
@@ -174,7 +191,7 @@ func TestDashboardReadsLegacyLinesThroughTheSourceTransaction(t *testing.T) {
 		*after.Pacing.CommissionChangeBps != *before.Pacing.CommissionChangeBps {
 		t.Errorf("legacy pacing = %+v, want %+v", after.Pacing, before.Pacing)
 	}
-	if len(after.Categories) != len(before.Categories) || after.Categories[0] != before.Categories[0] {
+	if len(after.Categories) != len(before.Categories) || !reflect.DeepEqual(after.Categories[0], before.Categories[0]) {
 		t.Errorf("legacy categories = %+v, want %+v", after.Categories, before.Categories)
 	}
 }

@@ -38,7 +38,7 @@ Direction approved for now; artwork is placeholder-grade and must be redrawn pro
 
 - **Mark:** front-facing dolphin head inside a squircle app icon, like the owner's duck-icon reference but a dolphin. Steel-blue head (`#8FBFE4` → `#5E97C9`) cropped by the icon's bottom edge, glossy oval eyes with white highlights, lighter bottlenose muzzle (`#DCECF7`) with center-line mouth, small dorsal fin tuft on top, side flippers peeking at the bottom corners. Icon background: vertical gradient `#5BDCF0` → `#14A3D4`.
 - **Wordmark:** `liquida.` lowercase, extrabold, tight tracking, ink on light surfaces, white on deep cyan. The dot is part of the wordmark.
-- **Usage in product:** sidebar brand row (icon + wordmark), large icon in the sidebar footer card. The side-profile dolphin from earlier explorations is retired; do not resurrect it without a new decision.
+- **Usage in product:** icon next to the section title in the header. The side-profile dolphin from earlier explorations is retired; do not resurrect it without a new decision.
 - **Legal watch-outs:** generic dolphin drawing is fine; avoid pro-sports team colors/likeness (no aqua-and-orange team pairing). Run an INPI (Argentina) trademark search before investing in final artwork — see Open items.
 
 ## Typography
@@ -48,10 +48,10 @@ Direction approved for now; artwork is placeholder-grade and must be redrawn pro
 
 ## Layout rules (from the approved mockup)
 
-- Cyan gradient sidebar (`#5BDCF0` → `#14A3D4`) with ink text and a white active pill; white main panel; stat row with the first card filled deep cyan.
-- Pill-shaped bar chart for daily commissions with a dark tooltip on the peak day; pacing area chart with previous period dashed.
+- No sidebar or nav bar: the section title in the header is the menu (`SectionMenu`). Inicio is a full-screen mosaic of tiles, with the total on the cyan gradient and the close checks on the dark panel; any tile expands in place.
+- Pill-shaped bar chart for daily commissions with a dark tooltip on the peak day; pacing area chart with the previous period in gray and the projection dotted.
 - Guardrail/activity list card; data table with text status pills and ghost action buttons; exact cents shown in the table even when stat cards abbreviate (`$ 8,43 M`).
-- Responsive: the reference three-column middle row is exact on wide screens; under ~900px the chart spans full width and pacing/guardrails stack below. Nothing clips at 728px.
+- Responsive: the mosaic fills the screen from 1024px; below that the tiles stack in one column. Nothing clips at 728px.
 - Portal and PDF use the same system: Liquida shell + workspace name/logo slot (`logo_path` exists in the schema). Full tenant color theming stays Phase 3.
 
 ## Copy tone

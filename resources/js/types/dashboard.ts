@@ -6,6 +6,7 @@ export interface DashboardPeriod {
     label: string;
     status: PeriodStatus;
     closed_at: string | null;
+    net_payout_cents: number;
 }
 
 export interface DashboardTotals {
@@ -29,10 +30,24 @@ export interface DashboardPacing {
     commission_change_bps: number | null;
 }
 
+export interface DashboardSale {
+    line_id: number;
+    client: string;
+    rate_bps: number;
+    commission_cents: number;
+}
+
 export interface DashboardCategory {
     name: string;
     commission_cents: number;
     share_bps: number;
+    sale_count: number;
+    top_sales: DashboardSale[];
+}
+
+export interface DashboardDay {
+    commission_cents: number;
+    sale_count: number;
 }
 
 export interface DashboardRep {
@@ -42,6 +57,7 @@ export interface DashboardRep {
     commission_cents: number;
     net_payout_cents: number;
     share_bps: number;
+    category_cents: Record<string, number>;
 }
 
 export interface DashboardChecks {
@@ -49,7 +65,7 @@ export interface DashboardChecks {
     balanced: boolean;
     stale: boolean;
     unclassified_count: number;
-    warnings: { code: string; message: string }[];
+    warnings: { code: string; message: string; count?: number }[];
 }
 
 export interface DashboardActivity {
@@ -68,6 +84,7 @@ export interface Dashboard {
     pacing: DashboardPacing | null;
     categories: DashboardCategory[];
     reps: DashboardRep[];
+    daily: { current: DashboardDay[]; previous: DashboardDay[] };
     checks: DashboardChecks;
     activity: DashboardActivity[];
 }

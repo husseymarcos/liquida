@@ -1,3 +1,4 @@
+import { Link } from '@inertiajs/react';
 import { useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import type { ButtonHTMLAttributes, InputHTMLAttributes, KeyboardEvent, ReactNode } from 'react';
 
@@ -490,7 +491,10 @@ export function SearchInput({
     );
 }
 
-export function Money({ cents, className }: { cents: number; className?: string }) {
+export function Money({ cents, hidden = false, className }: { cents: number; hidden?: boolean; className?: string }) {
+    if (hidden) {
+        return <span className={cx('tabular-nums whitespace-nowrap', className)}>$ ••••••</span>;
+    }
     const abs = Math.abs(cents);
     const whole = Math.trunc(abs / 100).toLocaleString('es-AR');
     const rest = String(abs % 100).padStart(2, '0');
@@ -499,6 +503,91 @@ export function Money({ cents, className }: { cents: number; className?: string 
             {cents < 0 ? '− ' : ''}$ {whole}
             <span className="opacity-40">,{rest}</span>
         </span>
+    );
+}
+
+export interface SectionMenuItem {
+    label: string;
+    href: string;
+    icon: ReactNode;
+    current: boolean;
+}
+
+export function SectionMenu({ title, subtitle, items }: { title: string; subtitle: string; items: SectionMenuItem[] }) {
+    const [open, setOpen] = useState(false);
+    const root = useRef<HTMLDivElement>(null);
+    const trigger = useRef<HTMLButtonElement>(null);
+
+    useEffect(() => {
+        if (!open) return;
+        const links = root.current?.querySelectorAll<HTMLElement>('nav a');
+        const current = root.current?.querySelector<HTMLElement>('nav a[aria-current]');
+        (current ?? links?.[0])?.focus();
+        const onPointer = (event: PointerEvent) => {
+            if (!root.current?.contains(event.target as Node)) setOpen(false);
+        };
+        window.addEventListener('pointerdown', onPointer);
+        return () => window.removeEventListener('pointerdown', onPointer);
+    }, [open]);
+
+    const onKeyDown = (event: KeyboardEvent) => {
+        if (!open) return;
+        if (event.key === 'Escape') {
+            event.stopPropagation();
+            setOpen(false);
+            trigger.current?.focus();
+        }
+        if (event.key !== 'ArrowDown' && event.key !== 'ArrowUp') return;
+        event.preventDefault();
+        const links = [...(root.current?.querySelectorAll<HTMLElement>('nav a') ?? [])];
+        const at = links.indexOf(document.activeElement as HTMLElement);
+        const next = event.key === 'ArrowDown' ? at + 1 : Math.max(at, 0) - 1;
+        links[(next + links.length) % links.length]?.focus();
+    };
+
+    return (
+        <div
+            ref={root}
+            className="ds-menu"
+            onKeyDown={onKeyDown}
+            onBlur={(event) => {
+                if (event.relatedTarget && !event.currentTarget.contains(event.relatedTarget)) setOpen(false);
+            }}
+        >
+            <button
+                ref={trigger}
+                type="button"
+                aria-expanded={open}
+                aria-label={`${title}, cambiar de sección`}
+                onClick={() => setOpen(!open)}
+                className="ds-menu__trigger"
+            >
+                <img src={liquidaIcon} alt="" className="h-11 w-11 shrink-0 drop-shadow-sm" />
+                <span className="min-w-0">
+                    <span className="flex items-center gap-1 text-2xl leading-tight font-medium tracking-tight">
+                        {title}
+                        {chevron}
+                    </span>
+                    <span className="block truncate text-xs text-muted">{subtitle}</span>
+                </span>
+            </button>
+            {open && (
+                <nav aria-label="Secciones" className="ds-menu__list">
+                    {items.map(({ label, href, icon, current }) => (
+                        <Link
+                            key={href}
+                            href={href}
+                            aria-current={current ? 'page' : undefined}
+                            onClick={() => setOpen(false)}
+                            className="ds-menu__item"
+                        >
+                            {icon}
+                            {label}
+                        </Link>
+                    ))}
+                </nav>
+            )}
+        </div>
     );
 }
 
