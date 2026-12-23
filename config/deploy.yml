@@ -28,8 +28,16 @@ registry:
     password:
         - KAMAL_REGISTRY_PASSWORD
 
+# Runners start empty: reuse the layers of the previous build.
 builder:
     arch: amd64
+    cache:
+        type: registry
+        options: mode=max
+
+# Worker and scheduler start together, once the web container is healthy.
+boot:
+    parallel_roles: true
 
 env:
     clear:
