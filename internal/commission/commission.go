@@ -118,6 +118,7 @@ func Calculate(input CalculateInput) (Statement, error) {
 		YearMonth: input.YearMonth,
 		IVAMode:   plan.IVAMode,
 	}
+	rates := newRateBook(plan)
 	groupIndex := map[string]int{}
 	var order []GroupSubtotal
 
@@ -131,13 +132,13 @@ func Calculate(input CalculateInput) (Statement, error) {
 		}
 		unclassified := strings.EqualFold(strings.TrimSpace(category), UnclassifiedCategory)
 
-		rateBps, splitOverride := plan.resolveRate(category, tx.PaymentMethod)
+		rateBps, splitOverride := rates.rate(category, tx.PaymentMethod)
 		splitBps := plan.effectiveSplit()
 		if splitOverride != nil {
 			splitBps = *splitOverride
 		}
 		date := tx.OccurredOn.Format("2006-01-02")
-		promoBps := plan.promoBps(category, tx.PaymentMethod, date)
+		promoBps := rates.promoBps(category, tx.PaymentMethod, date)
 		if rateBps+promoBps < 0 {
 			return Statement{}, fmt.Errorf("%w: rate %d bps + promo %d bps is negative for transaction %q", ErrInvalidPlan, rateBps, promoBps, tx.Ref)
 		}

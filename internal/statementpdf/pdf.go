@@ -160,7 +160,11 @@ func renderCover(b *builder, doc StatementDoc) {
 		lines[1] += " · " + doc.Currency
 	}
 	if doc.HasPrevious {
-		lines = append(lines, doc.DeltaNet+" vs "+doc.PreviousLabel)
+		delta := doc.DeltaNet
+		if delta == "" {
+			delta = "Comisión " + doc.DeltaCommission
+		}
+		lines = append(lines, delta+" vs "+doc.PreviousLabel)
 	}
 	for i, line := range lines {
 		b.textRight(margin+usableW-pad, y+96-float64(len(lines)-1-i)*13, side, side.fit(line, 190))
@@ -270,11 +274,14 @@ func renderEvolution(b *builder, doc StatementDoc) {
 	row := func(label, prev, curr, delta string) tableRow {
 		return tableRow{cells: []cell{{label, cellText}, {prev, cellMoneyMuted}, {curr, cellMoney}, {delta, cellMuted}}}
 	}
-	b.table(cols, []tableRow{
+	rows := []tableRow{
 		row("Volumen vendido", doc.PreviousGross, doc.GrossVolume, doc.DeltaGross),
 		row("Comisión", doc.PreviousCommission, doc.Commission, doc.DeltaCommission),
-		row("A pagar", doc.PreviousNet, doc.NetPayout, doc.DeltaNet),
-	})
+	}
+	if doc.PreviousNet != "" {
+		rows = append(rows, row("A pagar", doc.PreviousNet, doc.NetPayout, doc.DeltaNet))
+	}
+	b.table(cols, rows)
 }
 
 func renderDetail(b *builder, doc StatementDoc) {

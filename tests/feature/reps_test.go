@@ -152,6 +152,11 @@ func TestRepValidationErrors(t *testing.T) {
 		AssertRedirectBackWithErrors("email").
 		AssertInvalid("email")
 
+	client.ActingAs(&own.owner).
+		From(createURL).
+		Post(storeURL, url.Values{"code": {"dúp1"}, "name": {"Con acento"}, "active": {"true"}}).
+		AssertRedirectBackWithErrors("code")
+
 	client.AssertDatabaseMissing("reps", db.Values{"workspace_id": own.workspace.ID, "code": "NEW1"})
 	client.AssertDatabaseHas("reps", db.Values{"id": existing.ID, "code": "DUP1"})
 }

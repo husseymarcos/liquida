@@ -1,6 +1,7 @@
 package periods
 
 import (
+	"errors"
 	"time"
 
 	"go.laravel.com/auth"
@@ -340,31 +341,15 @@ func Destroy(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.DeletePeriod(&period)); err != nil {
 		return web.Fail(err)
 	}
-	if actions.RequireOpenPeriod(period) != nil {
+
+	err := actions.DeletePeriod(r, period)
+	if errors.Is(err, actions.ErrPeriodClosed) {
 		return shared.DenyPeriodClosed()
 	}
-
-	hasImports, err := model.Query[models.Import]().WhereEq("period_id", period.ID).Exists(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	hasTxns, err := model.Query[models.Transaction]().WhereEq("period_id", period.ID).Exists(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	hasStatements, err := model.Query[models.Statement]().WhereEq("period_id", period.ID).Exists(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	hasAdjustments, err := model.Query[models.Adjustment]().WhereEq("period_id", period.ID).Exists(r)
-	if err != nil {
-		return web.Fail(err)
-	}
-	if hasImports || hasTxns || hasStatements || hasAdjustments {
+	if errors.Is(err, actions.ErrPeriodInUse) {
 		return web.Fail(auth.Deny("Este período ya tiene importaciones, movimientos o liquidaciones y no se puede eliminar."))
 	}
-
-	if err := model.Delete(r, &period); err != nil {
+	if err != nil {
 		return web.Fail(err)
 	}
 

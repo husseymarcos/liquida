@@ -26,6 +26,7 @@ type Import struct {
 	OriginalFilename string       `json:"original_filename"`
 	StoragePath      *string      `json:"storage_path"`
 	RowCount         int          `json:"row_count" db:",default"`
+	OutOfMonthCount  int          `json:"out_of_month_count" db:",default"`
 	MinDate          *date.Date   `json:"min_date"`
 	MaxDate          *date.Date   `json:"max_date"`
 	Status           ImportStatus `json:"status" db:",default"`

@@ -120,22 +120,6 @@ func (p Plan) effectiveSplit() int {
 	return *p.SplitBps
 }
 
-func (promo Promo) matches(category, paymentMethod, date string) bool {
-	if promo.PaymentMethod != "" && !equalFoldTrimmed(promo.PaymentMethod, paymentMethod) {
-		return false
-	}
-	if promo.Category != "" && !equalFoldTrimmed(promo.Category, category) {
-		return false
-	}
-	if promo.StartDate != "" && date < promo.StartDate {
-		return false
-	}
-	if promo.EndDate != "" && date > promo.EndDate {
-		return false
-	}
-	return true
-}
-
 func ResolvePlan(plans []Plan, yearMonth, repID string) (Plan, error) {
 	if err := ValidateYearMonth(yearMonth); err != nil {
 		return Plan{}, err
@@ -181,50 +165,4 @@ func ResolvePlan(plans []Plan, yearMonth, repID string) (Plan, error) {
 		}
 	}
 	return Plan{}, fmt.Errorf("%w: period %s rep %q", ErrNoActivePlan, yearMonth, repID)
-}
-
-func (rule RateRule) tier() int {
-	switch {
-	case strings.TrimSpace(rule.PaymentMethod) != "" && strings.TrimSpace(rule.Category) != "":
-		return 3
-	case strings.TrimSpace(rule.Category) != "":
-		return 2
-	default:
-		return 1
-	}
-}
-
-func (p Plan) resolveRate(category, paymentMethod string) (rateBps int, split *int) {
-	matches := func(rule RateRule) bool {
-		if strings.TrimSpace(rule.PaymentMethod) != "" && !equalFoldTrimmed(rule.PaymentMethod, paymentMethod) {
-			return false
-		}
-		if strings.TrimSpace(rule.Category) != "" && !equalFoldTrimmed(rule.Category, category) {
-			return false
-		}
-		return true
-	}
-	bestTier := 0
-	bestRate := p.DefaultRateBps
-	for _, rule := range p.RateRules {
-		if !matches(rule) {
-			continue
-		}
-		if tier := rule.tier(); tier > bestTier {
-			bestTier = tier
-			bestRate = rule.RateBps
-			split = rule.SplitBps
-		}
-	}
-	return bestRate, split
-}
-
-func (p Plan) promoBps(category, paymentMethod, date string) int {
-	total := 0
-	for _, promo := range p.Promos {
-		if promo.matches(category, paymentMethod, date) {
-			total += promo.ExtraBps
-		}
-	}
-	return total
 }

@@ -5,7 +5,6 @@ import (
 	"errors"
 	"fmt"
 	"net/http"
-	"path"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -37,10 +36,11 @@ func (f *PreviewForm) Rules() validation.Rules {
 }
 
 type previewData struct {
-	Headers     []string   `json:"headers"`
-	Rows        [][]string `json:"rows"`
-	StoragePath string     `json:"storage_path"`
-	FileName    string     `json:"file_name"`
+	Headers     []string                `json:"headers"`
+	Mapping     importcsv.ColumnMapping `json:"mapping"`
+	Rows        [][]string              `json:"rows"`
+	StoragePath string                  `json:"storage_path"`
+	FileName    string                  `json:"file_name"`
 }
 
 type TemplateForm struct {
@@ -182,6 +182,7 @@ func Preview(r *web.Request) *web.Response {
 		"sourceKind": form.SourceKind,
 		"preview": previewData{
 			Headers:     headers,
+			Mapping:     importcsv.GuessMapping(headers),
 			Rows:        rows,
 			StoragePath: storagePath,
 			FileName:    form.File.Name,
@@ -211,31 +212,6 @@ func Store(r *web.Request) *web.Response {
 		return web.Abortf(http.StatusUnprocessableEntity, "%s", err.Error())
 	}
 
-	yearMonth := strings.TrimSpace(form.YearMonth)
-	var period models.Period
-	var storagePath, originalName string
-	if yearMonth != "" {
-		var fail *web.Response
-		storagePath, originalName, fail = resolveSourceFile(r, &workspace, form.PreviewPath, form.FileName, form.File)
-		if fail != nil {
-			return fail
-		}
-		resolved, err := actions.PeriodForYearMonth(r, workspace.ID, yearMonth)
-		if err != nil {
-			if form.File != nil {
-				_ = storage.Delete(r, storagePath)
-			}
-			return web.Fail(err)
-		}
-		if actions.RequireOpenPeriod(resolved) != nil {
-			if form.File != nil {
-				_ = storage.Delete(r, storagePath)
-			}
-			return shared.PeriodClosedInvalid("year_month")
-		}
-		period = resolved
-	}
-
 	template := models.ImportTemplate{
 		WorkspaceID:     workspace.ID,
 		Name:            form.Name,
@@ -243,62 +219,38 @@ func Store(r *web.Request) *web.Response {
 		ColumnMapJSON:   db.NewJSON(mapping),
 		FilterRulesJSON: db.NewJSON(filters),
 	}
-	if err := model.Create(r, &template); err != nil {
-		if form.File != nil {
-			_ = storage.Delete(r, storagePath)
+	if strings.TrimSpace(form.YearMonth) == "" {
+		if err := model.Create(r, &template); err != nil {
+			return web.Fail(err)
 		}
-		return web.Fail(err)
-	}
-
-	if yearMonth == "" {
 		inertia.Flash(r, "toast", "Plantilla creada. La próxima vez importás en un clic.")
 		return web.RedirectRoute("workspaces.import-templates.show",
 			"workspace", workspace.ID, "import_template", template.ID)
 	}
 
-	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, originalName, jobs.EnqueueProcessImport)
-	if err != nil {
-		if imp == nil {
-			_ = model.Delete(r, &template)
-			if form.File != nil {
-				_ = storage.Delete(r, storagePath)
-			}
-		}
-		if resp := shared.InvalidIfPeriodClosed(err, "year_month"); resp != nil {
-			return resp
-		}
+	if form.File == nil && form.PreviewPath == "" {
+		return web.Abortf(http.StatusUnprocessableEntity, "Falta el archivo CSV para importar.")
+	}
+	imp, err := actions.StartImport(r, workspace, template, form.YearMonth, actions.ImportFile{
+		Upload:      form.File,
+		PreviewPath: form.PreviewPath,
+		PreviewName: form.FileName,
+	}, jobs.EnqueueProcessImport)
+	if resp := shared.InvalidIfPeriodClosed(err, "year_month"); resp != nil {
+		return resp
+	}
+	switch {
+	case errors.Is(err, actions.ErrPreviewPathForbidden):
+		return web.Abort(http.StatusNotFound)
+	case errors.Is(err, actions.ErrPreviewNotFound):
+		return web.Abortf(http.StatusUnprocessableEntity, "La vista previa ya no está disponible; volvé a subir el archivo.")
+	case err != nil:
 		return web.Fail(err)
 	}
-	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)
+
+	inertia.Flash(r, "toast", shared.ImportToast(imp))
 	return web.RedirectRoute("workspaces.imports.show",
 		"workspace", workspace.ID, "import", imp.ID)
-}
-
-func resolveSourceFile(r *web.Request, workspace *models.Workspace, previewPath, fileName string, upload *web.Upload) (storagePath, originalName string, fail *web.Response) {
-	if upload != nil {
-		stored, err := upload.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
-		if err != nil {
-			return "", "", web.Fail(err)
-		}
-		return stored, upload.Name, nil
-	}
-	if previewPath != "" {
-		if err := actions.ValidatePreviewPath(r, workspace.ID, previewPath); err != nil {
-			if errors.Is(err, actions.ErrPreviewPathForbidden) {
-				return "", "", web.Abort(http.StatusNotFound)
-			}
-			if errors.Is(err, actions.ErrPreviewNotFound) {
-				return "", "", web.Abortf(http.StatusUnprocessableEntity, "La vista previa ya no está disponible; volvé a subir el archivo.")
-			}
-			return "", "", web.Fail(err)
-		}
-		name := path.Base(strings.TrimSpace(fileName))
-		if name == "" || name == "." || name == "/" {
-			name = "archivo.csv"
-		}
-		return previewPath, importcsv.TruncateRunes(name, 250), nil
-	}
-	return "", "", web.Abortf(http.StatusUnprocessableEntity, "Falta el archivo CSV para importar.")
 }
 
 func Show(r *web.Request) *web.Response {

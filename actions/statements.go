@@ -6,11 +6,9 @@ import (
 	"fmt"
 	"sort"
 	"strings"
-	"time"
 
 	"go.laravel.com/model"
 
-	"app/internal/commission"
 	"app/models"
 )
 
@@ -27,7 +25,10 @@ type StatementLineDetail struct {
 }
 
 type PreviousStatement struct {
-	YearMonth        string
+	YearMonth string
+	// ThroughDay limits an open period's comparison to the same days. Adjustments have no day,
+	// so NetPayoutCents is only set for the full month, when ThroughDay is zero.
+	ThroughDay       int
 	GrossVolumeCents int64
 	CommissionCents  int64
 	NetPayoutCents   int64
@@ -67,15 +68,7 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 	report.Period = period
 	report.Rep = rep
 
-	lines, err := model.Query[models.StatementLine]().
-		WhereEq("workspace_id", statement.WorkspaceID).
-		WhereEq("statement_id", statement.ID).
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return report, err
-	}
-	if report.Lines, err = frozenLineDetails(ctx, statement.WorkspaceID, lines); err != nil {
+	if report.Lines, err = statementDetails(ctx, statement); err != nil {
 		return report, err
 	}
 	sort.SliceStable(report.Lines, func(i, j int) bool {
@@ -96,7 +89,7 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 	}
 	report.BaseVolumeCents = summary.BaseVolumeCents
 
-	previous, err := loadPreviousStatement(ctx, statement, period)
+	previous, err := loadPreviousStatement(ctx, report)
 	if err != nil {
 		return report, err
 	}
@@ -108,7 +101,8 @@ func LoadStatementReport(ctx context.Context, statement models.Statement) (State
 	return report, nil
 }
 
-func loadPreviousStatement(ctx context.Context, statement models.Statement, period models.Period) (*PreviousStatement, error) {
+func loadPreviousStatement(ctx context.Context, report StatementReport) (*PreviousStatement, error) {
+	statement := report.Statement
 	periods, err := model.Query[models.Period]().
 		WhereEq("workspace_id", statement.WorkspaceID).
 		Get(ctx)
@@ -122,34 +116,33 @@ func loadPreviousStatement(ctx context.Context, statement models.Statement, peri
 	if err != nil {
 		return nil, err
 	}
-	return previousStatement(period, periods, statements), nil
-}
+	period, previous := previousStatement(report.Period, periods, statements)
+	if previous == nil {
+		return nil, nil
+	}
+	if report.Period.Status == models.PeriodClosed {
+		return &PreviousStatement{
+			YearMonth:        period.YearMonth,
+			GrossVolumeCents: previous.GrossVolumeCents,
+			CommissionCents:  previous.CommissionCents,
+			NetPayoutCents:   previous.NetPayoutCents,
+		}, nil
+	}
 
-func previousStatement(current models.Period, periods []models.Period, statements []models.Statement) *PreviousStatement {
-	periodByID := make(map[int64]models.Period, len(periods))
-	for _, p := range periods {
-		periodByID[p.ID] = p
+	details, err := statementDetails(ctx, *previous)
+	if err != nil {
+		return nil, err
 	}
-	var best *models.Statement
-	var bestPeriod models.Period
-	for i, stmt := range statements {
-		p, ok := periodByID[stmt.PeriodID]
-		if !ok || p.YearMonth >= current.YearMonth {
-			continue
-		}
-		if best == nil || p.YearMonth > bestPeriod.YearMonth || (p.YearMonth == bestPeriod.YearMonth && p.ID > bestPeriod.ID) {
-			best, bestPeriod = &statements[i], p
-		}
-	}
-	if best == nil {
-		return nil
+	pace, err := paceSameDays(report.Period.YearMonth, report.Lines, period.YearMonth, details)
+	if err != nil || pace == nil {
+		return nil, err
 	}
 	return &PreviousStatement{
-		YearMonth:        bestPeriod.YearMonth,
-		GrossVolumeCents: best.GrossVolumeCents,
-		CommissionCents:  best.CommissionCents,
-		NetPayoutCents:   best.NetPayoutCents,
-	}
+		YearMonth:        period.YearMonth,
+		ThroughDay:       pace.ThroughDay,
+		GrossVolumeCents: pace.PreviousGrossCents,
+		CommissionCents:  pace.PreviousCommissionCents,
+	}, nil
 }
 
 func frozenLineDetails(ctx context.Context, workspaceID int64, lines []models.StatementLine) ([]StatementLineDetail, error) {
@@ -187,30 +180,6 @@ func lineDetails(lines []models.StatementLine, txnByID map[int64]models.Transact
 		details[i] = resolveLineDetail(line, txn)
 	}
 	return details
-}
-
-func pacingLines(details []StatementLineDetail) ([]commission.Line, int) {
-	out := make([]commission.Line, 0, len(details))
-	throughDay := 0
-	for _, detail := range details {
-		occurredOn, err := time.Parse("2006-01-02", detail.OccurredOn)
-		if err != nil {
-			continue
-		}
-		var gross int64
-		if detail.GrossCents != nil {
-			gross = *detail.GrossCents
-		}
-		throughDay = max(throughDay, occurredOn.Day())
-		out = append(out, commission.Line{
-			OccurredOn:      occurredOn,
-			GrossCents:      gross,
-			BaseCents:       detail.Line.BaseCents,
-			RateBps:         detail.Line.EffectiveRateBps,
-			CommissionCents: detail.Line.CommissionCents,
-		})
-	}
-	return out, throughDay
 }
 
 func VerifyStatementReport(report StatementReport) error {

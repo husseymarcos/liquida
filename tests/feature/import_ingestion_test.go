@@ -29,19 +29,19 @@ func closePeriodRow(t *testing.T, client *laraveltest.Client, period models.Peri
 	}
 }
 
-func TestRegisterImportRejectsClosedPeriodAndDoesNotEnqueue(t *testing.T) {
+func TestStartImportRejectsClosedPeriodAndDoesNotEnqueue(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
 	w := buildJobWorld(t, client, emptyExclusions())
 	closePeriodRow(t, client, w.period)
 
 	var enqueued []int64
-	enqueue := func(_ context.Context, importID int64) error {
-		enqueued = append(enqueued, importID)
+	enqueue := func(_ context.Context, imp models.Import) error {
+		enqueued = append(enqueued, imp.ID)
 		return nil
 	}
-	_, err := actions.RegisterImport(client.Context(), w.workspace, w.template, w.period, "imports/x.csv", "ventas.csv", enqueue)
+	_, err := actions.StartImport(client.Context(), w.workspace, w.template, w.period.YearMonth, actions.ImportFile{PreviewPath: storedPreview(t, client, w.workspace.ID), PreviewName: "ventas.csv"}, enqueue)
 	if !errors.Is(err, actions.ErrPeriodClosed) {
-		t.Fatalf("RegisterImport closed error = %v, want ErrPeriodClosed", err)
+		t.Fatalf("StartImport closed error = %v, want ErrPeriodClosed", err)
 	}
 	if len(enqueued) != 0 {
 		t.Errorf("enqueued = %v, want none for closed period", enqueued)
@@ -49,18 +49,18 @@ func TestRegisterImportRejectsClosedPeriodAndDoesNotEnqueue(t *testing.T) {
 	client.AssertDatabaseCount("imports", 0)
 }
 
-func TestRegisterImportForYearMonthCreatesDraftPeriodAndEnqueues(t *testing.T) {
+func TestStartImportCreatesDraftPeriodAndEnqueues(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
 	w := buildJobWorld(t, client, emptyExclusions())
 
 	var enqueued []int64
-	enqueue := func(_ context.Context, importID int64) error {
-		enqueued = append(enqueued, importID)
+	enqueue := func(_ context.Context, imp models.Import) error {
+		enqueued = append(enqueued, imp.ID)
 		return nil
 	}
-	imp, err := actions.RegisterImportForYearMonth(client.Context(), w.workspace, w.template, "2026-12", "imports/x.csv", "ventas.csv", enqueue)
+	imp, err := actions.StartImport(client.Context(), w.workspace, w.template, "2026-12", actions.ImportFile{PreviewPath: storedPreview(t, client, w.workspace.ID), PreviewName: "ventas.csv"}, enqueue)
 	if err != nil {
-		t.Fatalf("RegisterImportForYearMonth: %v", err)
+		t.Fatalf("StartImport: %v", err)
 	}
 	if imp.Status != models.ImportPending {
 		t.Errorf("import status = %q, want pending", imp.Status)
@@ -74,8 +74,8 @@ func TestRegisterImportForYearMonthCreatesDraftPeriodAndEnqueues(t *testing.T) {
 		"status":       "draft",
 	})
 
-	if _, err := actions.RegisterImportForYearMonth(client.Context(), w.workspace, w.template, "2026-13", "imports/x.csv", "ventas.csv", enqueue); err == nil {
-		t.Error("RegisterImportForYearMonth with bad month = nil error, want validation error")
+	if _, err := actions.StartImport(client.Context(), w.workspace, w.template, "2026-13", actions.ImportFile{PreviewPath: storedPreview(t, client, w.workspace.ID), PreviewName: "ventas.csv"}, enqueue); err == nil {
+		t.Error("StartImport with bad month = nil error, want validation error")
 	}
 }
 
@@ -243,24 +243,32 @@ func TestAttachImportRejectsClosedPeriod(t *testing.T) {
 	}
 }
 
-func TestRegisterImportEnqueueFailureSurfacesImport(t *testing.T) {
+func TestStartImportMarksTheImportFailedWhenItCannotBeQueued(t *testing.T) {
 	client := tests.New(t, laraveltest.FakeDisk())
 	w := buildJobWorld(t, client, emptyExclusions())
 
 	boom := errors.New("queue down")
-	imp, err := actions.RegisterImport(client.Context(), w.workspace, w.template, w.period, "imports/x.csv", "ventas.csv", func(_ context.Context, _ int64) error {
+	file := actions.ImportFile{PreviewPath: storedPreview(t, client, w.workspace.ID), PreviewName: "ventas.csv"}
+	imp, err := actions.StartImport(client.Context(), w.workspace, w.template, w.period.YearMonth, file, func(context.Context, models.Import) error {
 		return boom
 	})
-	if !errors.Is(err, boom) {
-		t.Fatalf("enqueue error = %v, want %v", err, boom)
+	if err != nil {
+		t.Fatalf("StartImport = %v, want the failure recorded on the import", err)
 	}
-	if imp == nil {
-		t.Fatal("import = nil, want the created row returned alongside the enqueue error")
-	}
+	client.AssertReported(boom)
 	persisted := findImport(t, client, imp.ID)
-	if persisted.Status != models.ImportPending {
-		t.Errorf("persisted status = %q, want pending", persisted.Status)
+	if imp.Status != models.ImportFailed || persisted.Status != models.ImportFailed || persisted.ErrorMessage == nil {
+		t.Errorf("import = %+v, want failed with a message", persisted)
 	}
+}
+
+func storedPreview(t *testing.T, client *laraveltest.Client, workspaceID int64) string {
+	t.Helper()
+	path := actions.PreviewPrefix(workspaceID) + "ventas.csv"
+	if err := storage.Put(client.Context(), path, []byte(latamUploadCSV)); err != nil {
+		t.Fatal(err)
+	}
+	return path
 }
 
 func TestProcessImportRejectsCrossWorkspaceAssociations(t *testing.T) {

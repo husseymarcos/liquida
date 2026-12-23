@@ -101,7 +101,3 @@ func DaysInMonth(yearMonth string) (int, error) {
 func parseDate(date string) (time.Time, error) {
 	return time.Parse("2006-01-02", date)
 }
-
-func equalFoldTrimmed(a, b string) bool {
-	return strings.EqualFold(strings.TrimSpace(a), strings.TrimSpace(b))
-}

@@ -48,7 +48,7 @@ import_templates (
 
 imports (
   id, workspace_id, period_id, template_id, source_kind,
-  original_filename, storage_path, row_count, min_date, max_date, status, error_message
+  original_filename, storage_path, row_count, out_of_month_count, min_date, max_date, status, error_message
 )
 
 transactions (
@@ -85,6 +85,11 @@ adjustments (
 Follow standard Laravel for Go conventions:
 
 - `internal/commission/` — Pure calculation, pacing, categorization, and reconciliation engine + unit tests.
+- `internal/names/` — The one rule for when two spellings are the same rep, category or payment method.
+- `actions/` — Domain operations shared by handlers and jobs. Go through these instead of repeating their rules:
+  - `ChangeOpenPeriod` for every write to a period or what it contains, so the open check and the write share a transaction.
+  - `StartImport` to take a file from upload to queue.
+  - `ComputeGuardrails` to know whether a period is stale. It recalculates and compares, so new calculation inputs need no extra check.
 - `models/` — Workspace, Rep, CommissionPlan, CategoryRule, ImportTemplate, Import, Transaction, Period, Statement, StatementLine, Adjustment.
 - `handlers/` — Lean CRUD resource handlers:
   - `workspaces/`, `reps/`, `plans/`, `categoryrules/`, `importtemplates/`, `imports/`, `periods/`, `statements/`, `adjustments/`

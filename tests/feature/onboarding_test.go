@@ -69,8 +69,8 @@ func TestOnboardingPreviewReadsTheSalesFile(t *testing.T) {
 
 	owner := client.ActingAs(&fix.owner)
 	got := owner.Upload(path, nil, salesFile(firstSalesCSV)).AssertOK().JSON[actions.SalesReading]()
-	if got.YearMonth != "2026-11" || got.SaleCount != 4 || got.GrossCents != 387200 || got.OtherMonthCount != 1 {
-		t.Errorf("reading = %+v, want 4 sales in 2026-11, one from another month", got)
+	if got.YearMonth != "2026-11" || got.SaleCount != 3 || got.GrossCents != 375100 || got.OtherMonthCount != 1 {
+		t.Errorf("reading = %+v, want 3 sales in 2026-11 and one from another month", got)
 	}
 	if got.ExcludedStatuses["Anulada"] != 1 || len(got.Sellers) != 3 || len(got.Missing) != 0 {
 		t.Errorf("reading = %+v, want 3 sellers and one voided sale left out", got)
@@ -106,11 +106,11 @@ func TestOnboardingCalculatesTheFirstClose(t *testing.T) {
 	for _, rep := range dash.Reps {
 		payouts[rep.Name] = rep.NetPayoutCents
 	}
-	if payouts["martin gomez"] != 10500 || payouts["Lucía F."] != 10000 || payouts["Sofía Aguirre"] != 500 {
+	if payouts["martin gomez"] != 10000 || payouts["Lucía F."] != 10000 || payouts["Sofía Aguirre"] != 500 {
 		t.Errorf("payouts = %v, want net-of-IVA commissions per rep", payouts)
 	}
-	if dash.Totals.NetPayoutCents != 21000 || !dash.Checks.Balanced {
-		t.Errorf("totals = %+v balanced = %v, want 21000 and balanced", dash.Totals, dash.Checks.Balanced)
+	if dash.Totals.NetPayoutCents != 20500 || !dash.Checks.Balanced {
+		t.Errorf("totals = %+v balanced = %v, want 20500 and balanced", dash.Totals, dash.Checks.Balanced)
 	}
 }
 
@@ -155,4 +155,23 @@ func TestOnboardingRejectsInvalidSetup(t *testing.T) {
 	repeated.Set("reps[1][code]", "MARTIN GOMEZ")
 	owner.Upload(path, repeated, salesFile(firstSalesCSV)).AssertInvalid("reps.1.name")
 	client.AssertDatabaseCount("reps", 0)
+}
+
+func TestOnboardingMatchesTypedSellersToTheFileIgnoringAccents(t *testing.T) {
+	client := tests.New(t)
+	fix := buildAdminWorkspace(t, client)
+	form := onboardingForm()
+	form.Set("reps[0][name]", "Martin Gomez")
+	form.Set("reps[0][code]", "")
+
+	client.ActingAs(&fix.owner).Upload(workspaceURL(fix.workspace.ID, "/onboarding"), form, salesFile(firstSalesCSV))
+
+	reps, err := model.Query[models.Rep]().WhereEq("workspace_id", fix.workspace.ID).Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(reps) != 4 {
+		t.Errorf("reps = %d, want 4 with no duplicate Martín", len(reps))
+	}
+	client.AssertDatabaseHas("statements", db.Values{"rep_id": reps[0].ID, "net_payout_cents": 10000})
 }

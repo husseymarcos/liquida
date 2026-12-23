@@ -36,6 +36,14 @@ export default function Show({ workspace, import: imp, templateName, transaction
                 </div>
             ) : null}
 
+            {imp.out_of_month_count > 0 ? (
+                <p className="mt-4 rounded-xl bg-warn-bg px-4 py-3 text-sm font-medium text-warn">
+                    Dejamos afuera {imp.out_of_month_count}{' '}
+                    {imp.out_of_month_count === 1 ? 'movimiento' : 'movimientos'} de otro mes. Si corresponde pagarlos
+                    en este período, cargalos como ajuste.
+                </p>
+            ) : null}
+
             <div className="mt-6 grid gap-4 sm:grid-cols-3">
                 <div className="ds-card p-5">
                     <p className="text-xs uppercase tracking-wide text-subtle">Filas</p>

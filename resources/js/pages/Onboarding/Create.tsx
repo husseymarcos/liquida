@@ -236,7 +236,7 @@ export default function Create({ workspace, ivaRateBps }: Props) {
     const excludedTotal = reading
         ? Object.values(reading.excluded_statuses).reduce((sum, n) => sum + n, 0) + reading.other_month_count
         : 0;
-    const inMonthCount = reading ? reading.sale_count - reading.other_month_count : 0;
+    const inMonthCount = reading ? reading.sale_count : 0;
 
     const pending = draft.trim();
     const canGo = [

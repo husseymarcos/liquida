@@ -6,6 +6,8 @@ import (
 	"regexp"
 	"sort"
 	"strings"
+
+	"app/internal/names"
 )
 
 type MatchType string
@@ -28,14 +30,16 @@ type CategoryRule struct {
 }
 
 type compiledRule struct {
-	rule  CategoryRule
-	regex *regexp.Regexp
-	lower string
+	rule   CategoryRule
+	regex  *regexp.Regexp
+	lower  string
+	folded string
 }
 
 type Categorizer struct {
-	exact []compiledRule
-	other []compiledRule
+	exact      []compiledRule
+	exactIndex names.Index
+	other      []compiledRule
 }
 
 func NewCategorizer(rules []CategoryRule) (*Categorizer, error) {
@@ -47,7 +51,7 @@ func NewCategorizer(rules []CategoryRule) (*Categorizer, error) {
 		if strings.TrimSpace(rule.Pattern) == "" {
 			return nil, fmt.Errorf("%w: rules[%d] has an empty pattern", ErrInvalidCategoryRule, i)
 		}
-		compiled := compiledRule{rule: rule, lower: strings.ToLower(strings.TrimSpace(rule.Pattern))}
+		compiled := compiledRule{rule: rule, lower: strings.ToLower(strings.TrimSpace(rule.Pattern)), folded: names.Fold(rule.Pattern)}
 		switch rule.MatchType {
 		case MatchExact, MatchContains:
 		case MatchRegex:
@@ -65,6 +69,11 @@ func NewCategorizer(rules []CategoryRule) (*Categorizer, error) {
 			c.other = append(c.other, compiled)
 		}
 	}
+	patterns := make([]string, len(c.exact))
+	for i, rule := range c.exact {
+		patterns[i] = rule.rule.Pattern
+	}
+	c.exactIndex = names.NewIndex(patterns)
 	sort.SliceStable(c.other, func(i, j int) bool {
 		return c.other[i].rule.Priority < c.other[j].rule.Priority
 	})
@@ -76,10 +85,8 @@ func (c *Categorizer) Categorize(subject string) (category string, matched bool)
 		return UnclassifiedCategory, false
 	}
 	trimmed := strings.TrimSpace(subject)
-	for _, rule := range c.exact {
-		if strings.EqualFold(trimmed, strings.TrimSpace(rule.rule.Pattern)) {
-			return rule.rule.Category, true
-		}
+	if found := c.exactIndex.Find(trimmed); len(found) > 0 {
+		return c.exact[found[0]].rule.Category, true
 	}
 	lowered := strings.ToLower(trimmed)
 	for _, rule := range c.other {
@@ -92,6 +99,12 @@ func (c *Categorizer) Categorize(subject string) (category string, matched bool)
 			if rule.regex.MatchString(trimmed) {
 				return rule.rule.Category, true
 			}
+		}
+	}
+	folded := names.Fold(trimmed)
+	for _, rule := range c.other {
+		if rule.rule.MatchType == MatchContains && strings.Contains(folded, rule.folded) {
+			return rule.rule.Category, true
 		}
 	}
 	return UnclassifiedCategory, false

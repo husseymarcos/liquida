@@ -7,7 +7,6 @@ import (
 
 	"go.laravel.com/model"
 
-	"app/internal/commission"
 	"app/models"
 )
 
@@ -152,15 +151,8 @@ func LoadPortalData(ctx context.Context, rep models.Rep) (PortalData, error) {
 		portalStmt := toPortalStatement(current.statement, current.period)
 		data.InProgress = &portalStmt
 
-		var previous *portalDatedStatement
-		for i := range dated {
-			if dated[i].period.YearMonth < current.period.YearMonth {
-				previous = &dated[i]
-				break
-			}
-		}
-
-		pacing, err := loadPortalPacing(ctx, rep, current, previous)
+		against, previous := previousStatement(current.period, periods, statements)
+		pacing, err := loadPortalPacing(ctx, current, against, previous)
 		if err != nil {
 			return PortalData{}, err
 		}
@@ -196,33 +188,23 @@ func toPortalStatement(stmt models.Statement, period models.Period) PortalStatem
 	}
 }
 
-func loadPortalPacing(ctx context.Context, rep models.Rep, current portalDatedStatement, previous *portalDatedStatement) (*PortalPacing, error) {
-	currentLines, throughDay, err := portalLines(ctx, rep, current.statement)
+func loadPortalPacing(ctx context.Context, current portalDatedStatement, against *models.Period, previous *models.Statement) (*PortalPacing, error) {
+	currentLines, err := statementDetails(ctx, current.statement)
 	if err != nil {
 		return nil, err
 	}
-	if throughDay == 0 {
-		return nil, nil
-	}
-
-	var previousLines []commission.Line
+	var previousLines []StatementLineDetail
 	var previousYearMonth *string
+	comparedMonth := ""
 	if previous != nil {
-		previousLines, _, err = portalLines(ctx, rep, previous.statement)
-		if err != nil {
+		if previousLines, err = statementDetails(ctx, *previous); err != nil {
 			return nil, err
 		}
-		ym := previous.period.YearMonth
-		previousYearMonth = &ym
+		comparedMonth = against.YearMonth
+		previousYearMonth = &comparedMonth
 	}
-
-	result, err := commission.Pace(commission.PaceInput{
-		Current:          currentLines,
-		Previous:         previousLines,
-		CurrentYearMonth: current.period.YearMonth,
-		ThroughDay:       throughDay,
-	})
-	if err != nil {
+	result, err := paceSameDays(current.period.YearMonth, currentLines, comparedMonth, previousLines)
+	if err != nil || result == nil {
 		return nil, err
 	}
 
@@ -240,21 +222,4 @@ func loadPortalPacing(ctx context.Context, rep models.Rep, current portalDatedSt
 		GrossChangeBps:           result.GrossChangeBps,
 		CommissionChangeBps:      result.CommissionChangeBps,
 	}, nil
-}
-
-func portalLines(ctx context.Context, rep models.Rep, stmt models.Statement) ([]commission.Line, int, error) {
-	lines, err := model.Query[models.StatementLine]().
-		WhereEq("workspace_id", rep.WorkspaceID).
-		WhereEq("statement_id", stmt.ID).
-		OrderBy("id").
-		Get(ctx)
-	if err != nil {
-		return nil, 0, err
-	}
-	details, err := frozenLineDetails(ctx, rep.WorkspaceID, lines)
-	if err != nil {
-		return nil, 0, err
-	}
-	engineLines, throughDay := pacingLines(details)
-	return engineLines, throughDay, nil
 }

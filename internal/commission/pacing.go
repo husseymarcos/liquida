@@ -3,6 +3,7 @@ package commission
 import (
 	"errors"
 	"fmt"
+	"time"
 )
 
 var ErrInvalidPaceInput = errors.New("commission: invalid pacing input")
@@ -58,4 +59,9 @@ func Pace(input PaceInput) (PaceResult, error) {
 		result.CommissionChangeBps = &change
 	}
 	return result, nil
+}
+
+// InMonth reports whether a sale belongs to a period's month.
+func InMonth(yearMonth string, occurredOn time.Time) bool {
+	return occurredOn.Format("2006-01") == yearMonth
 }
