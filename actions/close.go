@@ -2,9 +2,6 @@ package actions
 
 import (
 	"context"
-	"database/sql"
-	"errors"
-	"fmt"
 	"strings"
 
 	"go.laravel.com/date"
@@ -55,24 +52,6 @@ func computeGuardrails(in periodInputs, statements []models.Statement, linesBySt
 		return report, nil
 	}
 
-	repHasStatement := map[int64]bool{}
-	for _, stmt := range statements {
-		repHasStatement[stmt.RepID] = true
-	}
-
-	adjByRep := map[int64]int64{}
-	for _, adj := range in.adjs {
-		adjByRep[adj.RepID] += adj.AmountCents
-	}
-	txnCountByRep := map[int64]int{}
-	txnGrossByRep := map[int64]int64{}
-	for _, txn := range in.txns {
-		if txn.RepID != nil {
-			txnCountByRep[*txn.RepID]++
-			txnGrossByRep[*txn.RepID] += txn.GrossCents
-		}
-	}
-
 	report.Balanced = true
 	for _, stmt := range statements {
 		stmtLines := linesByStatement[stmt.ID]
@@ -85,17 +64,11 @@ func computeGuardrails(in periodInputs, statements []models.Statement, linesBySt
 		report.CommissionTotalCents += stmt.CommissionCents
 		report.AdjustmentsTotalCents += stmt.AdjustmentsCents
 		report.NetPayoutTotalCents += stmt.NetPayoutCents
-
-		if adjByRep[stmt.RepID] != stmt.AdjustmentsCents ||
-			txnCountByRep[stmt.RepID] != len(stmtLines) ||
-			txnGrossByRep[stmt.RepID] != stmt.GrossVolumeCents {
-			report.Stale = true
-		}
 	}
-	for _, repID := range in.repIDs() {
-		if !repHasStatement[repID] {
-			report.Stale = true
-		}
+	if in.period.Status != models.PeriodClosed {
+		fresh, err := calculateReps(in, analysis.categories)
+		// Inputs that can't be calculated can't back the stored statements either.
+		report.Stale = err != nil || !matchesStored(fresh, statements, linesByStatement)
 	}
 	return report, nil
 }
@@ -118,48 +91,16 @@ func reconcileStatement(stmt models.Statement, lines []models.StatementLine, gro
 }
 
 func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) {
-	fresh, err := model.Find[models.Period](ctx, period.ID)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return Guardrails{}, fmt.Errorf("period %d: %w", period.ID, err)
-	case err != nil:
-		return Guardrails{}, err
-	}
-	period = fresh
-	if RequireOpenPeriod(period) != nil {
-		report, gerr := ComputeGuardrails(ctx, period)
-		if gerr != nil {
-			return report, gerr
+	report := emptyGuardrails()
+	err := ChangeOpenPeriod(ctx, period, func(tx context.Context, period models.Period) error {
+		var err error
+		if report, err = ComputeGuardrails(tx, period); err != nil {
+			return err
 		}
-		return report, ErrPeriodClosed
-	}
-
-	report, err := ComputeGuardrails(ctx, period)
-	if err != nil {
-		return report, err
-	}
-
-	var blockers []string
-	if !report.HasStatements {
-		blockers = append(blockers, "Todavía no hay liquidaciones calculadas. Calculá el período antes de cerrar.")
-	} else if !report.Balanced {
-		blockers = append(blockers, "Las liquidaciones no balancean al centavo (líneas, subtotales y total no coinciden).")
-	}
-	if report.Stale && report.HasStatements {
-		blockers = append(blockers, "Hay movimientos o ajustes nuevos desde el último cálculo. Recalculá antes de cerrar.")
-	}
-	if len(report.MissingPlanRepIDs) > 0 {
-		blockers = append(blockers, "Hay vendedores con movimientos sin un plan vigente para este mes. Creá el plan y recalculá.")
-	}
-	if len(blockers) > 0 {
-		return report, &CloseBlockedError{
-			Message: strings.Join(blockers, " "),
-			Report:  report,
+		if blockers := closeBlockers(report); len(blockers) > 0 {
+			return &CloseBlockedError{Message: strings.Join(blockers, " "), Report: report}
 		}
-	}
 
-	now := date.Now(ctx)
-	err = db.Transaction(ctx, func(tx context.Context) error {
 		statements, err := model.Query[models.Statement]().
 			WhereEq("workspace_id", period.WorkspaceID).
 			WhereEq("period_id", period.ID).
@@ -172,6 +113,7 @@ func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) 
 				return err
 			}
 		}
+		now := date.Now(tx)
 		return model.Update(tx, &period, db.Values{
 			"status":        models.PeriodClosed,
 			"closed_at":     &now,
@@ -179,6 +121,22 @@ func ClosePeriod(ctx context.Context, period models.Period) (Guardrails, error) 
 		})
 	})
 	return report, err
+}
+
+func closeBlockers(report Guardrails) []string {
+	var blockers []string
+	if !report.HasStatements {
+		blockers = append(blockers, "Todavía no hay liquidaciones calculadas. Calculá el período antes de cerrar.")
+	} else if !report.Balanced {
+		blockers = append(blockers, "Las liquidaciones no balancean al centavo (líneas, subtotales y total no coinciden).")
+	}
+	if report.Stale && report.HasStatements {
+		blockers = append(blockers, "Cambiaron movimientos, ajustes, planes o reglas desde el último cálculo. Recalculá antes de cerrar.")
+	}
+	if len(report.MissingPlanRepIDs) > 0 {
+		blockers = append(blockers, "Hay vendedores con movimientos sin un plan vigente para este mes. Creá el plan y recalculá.")
+	}
+	return blockers
 }
 
 func finalizeStatementDiscardingDraftArtifacts(tx context.Context, stmt *models.Statement) error {

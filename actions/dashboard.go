@@ -162,9 +162,14 @@ func LoadDashboard(ctx context.Context, workspace models.Workspace, periodID int
 	current.NetPayoutCents = netByPeriod[period.ID]
 	dash.Period = &current
 
-	var previous *models.Period
-	if selected+1 < len(periods) {
-		previous = &periods[selected+1]
+	previous, err := previousPeriod(period, periods, func(periodID int64) (bool, error) {
+		return model.Query[models.Statement]().
+			WhereEq("workspace_id", workspace.ID).
+			WhereEq("period_id", periodID).
+			Exists(ctx)
+	})
+	if err != nil {
+		return Dashboard{}, err
 	}
 
 	reps, err := model.Query[models.Rep]().WhereEq("workspace_id", workspace.ID).Get(ctx)
@@ -393,10 +398,10 @@ func commissionByDay(yearMonth string, lines []StatementLineDetail) ([]Dashboard
 			continue
 		}
 		occurredOn, err := time.Parse("2006-01-02", line.OccurredOn)
-		if err != nil {
+		if err != nil || !commission.InMonth(yearMonth, occurredOn) {
 			continue
 		}
-		day := &days[min(occurredOn.Day(), len(days))-1]
+		day := &days[occurredOn.Day()-1]
 		day.CommissionCents += line.Line.CommissionCents
 		day.SaleCount++
 	}
@@ -423,21 +428,12 @@ func netPayoutByPeriod(ctx context.Context, workspaceID int64, periods []Dashboa
 }
 
 func dashboardPacing(period models.Period, lines []StatementLineDetail, previous *models.Period, previousLines []StatementLineDetail) (*DashboardPacing, *int64, error) {
-	current, throughDay := pacingLines(lines)
-	if throughDay == 0 {
-		return nil, nil, nil
-	}
-	var prior []commission.Line
+	previousYearMonth := ""
 	if previous != nil {
-		prior, _ = pacingLines(previousLines)
+		previousYearMonth = previous.YearMonth
 	}
-	result, err := commission.Pace(commission.PaceInput{
-		Current:          current,
-		Previous:         prior,
-		CurrentYearMonth: period.YearMonth,
-		ThroughDay:       throughDay,
-	})
-	if err != nil {
+	result, err := paceSameDays(period.YearMonth, lines, previousYearMonth, previousLines)
+	if err != nil || result == nil {
 		return nil, nil, err
 	}
 	return &DashboardPacing{

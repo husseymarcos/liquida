@@ -2,13 +2,11 @@ package imports
 
 import (
 	"context"
-	"fmt"
 	"strings"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -122,31 +120,15 @@ func StoreWithTemplate(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	period, err := actions.PeriodForYearMonth(r, workspace.ID, strings.TrimSpace(form.YearMonth))
-	if err != nil {
-		return web.Fail(err)
-	}
-	if resp := shared.GuardOpenPeriod(period, "year_month"); resp != nil {
+	imp, err := actions.StartImport(r, workspace, template, form.YearMonth, actions.ImportFile{Upload: form.File}, jobs.EnqueueProcessImport)
+	if resp := shared.InvalidIfPeriodClosed(err, "year_month"); resp != nil {
 		return resp
 	}
-
-	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, form.File.Name, jobs.EnqueueProcessImport)
-	if err != nil {
-		if imp == nil {
-			_ = storage.Delete(r, storagePath)
-		}
-		if resp := shared.InvalidIfPeriodClosed(err, "year_month"); resp != nil {
-			return resp
-		}
-		return web.Fail(err)
-	}
-
-	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)
+	inertia.Flash(r, "toast", shared.ImportToast(imp))
 	return web.RedirectRoute("workspaces.imports.show",
 		"workspace", workspace.ID, "import", imp.ID)
 }

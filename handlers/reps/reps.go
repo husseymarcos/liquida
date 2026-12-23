@@ -1,6 +1,7 @@
 package reps
 
 import (
+	"context"
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
@@ -10,6 +11,7 @@ import (
 	"go.laravel.com/web"
 
 	"app/handlers/shared"
+	"app/internal/names"
 	"app/models"
 )
 
@@ -110,10 +112,33 @@ func (f *StoreRep) Rules(r *web.Request) (validation.Rules, error) {
 			rule.Required,
 			rule.Max(255),
 			model.Unique[models.Rep]().Where("workspace_id", workspace.ID),
+			distinctCode(workspace.ID, models.Rep{}),
 		).Label("código"),
 		rule.Field(&f.Name, rule.Required, rule.Max(255)).Label("nombre"),
 		rule.Field(&f.Email, rule.Email, rule.Max(255)).Label("correo"),
 	), nil
+}
+
+// distinctCode rejects a code that imports couldn't tell apart from another rep's.
+func distinctCode(workspaceID int64, current models.Rep) validation.Rule {
+	return rule.Func(func(ctx context.Context, field validation.Field) error {
+		if field.String() == current.Code {
+			return nil
+		}
+		reps, err := model.Query[models.Rep]().
+			WhereEq("workspace_id", workspaceID).
+			WhereNe("id", current.ID).
+			Get(ctx)
+		if err != nil {
+			return err
+		}
+		for _, rep := range reps {
+			if names.Same(rep.Code, field.String()) {
+				return field.Fail("Ese código se confunde con el de " + rep.Name + " (" + rep.Code + ").")
+			}
+		}
+		return nil
+	})
 }
 
 func Store(r *web.Request) *web.Response {
@@ -201,6 +226,7 @@ func (f *UpdateRep) Rules(r *web.Request) (validation.Rules, error) {
 			rule.Required,
 			rule.Max(255),
 			model.Unique[models.Rep]().Where("workspace_id", workspace.ID).Ignore(rep),
+			distinctCode(workspace.ID, rep),
 		).Label("código"),
 		rule.Field(&f.Name, rule.Required, rule.Max(255)).Label("nombre"),
 		rule.Field(&f.Email, rule.Email, rule.Max(255)).Label("correo"),

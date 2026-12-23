@@ -27,8 +27,8 @@ func (ProcessImportJob) JobOptions() queue.Options {
 	}
 }
 
-func EnqueueProcessImport(ctx context.Context, importID int64) error {
-	_, err := queue.Dispatch(ctx, ProcessImportJob{ImportID: importID})
+func EnqueueProcessImport(ctx context.Context, imp models.Import) error {
+	_, err := queue.Dispatch(ctx, ProcessImportJob{ImportID: imp.ID})
 	return err
 }
 

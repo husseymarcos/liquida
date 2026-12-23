@@ -10,6 +10,7 @@ import (
 	"go.laravel.com/model"
 	"go.laravel.com/storage"
 
+	"app/actions"
 	"app/database/factories"
 	"app/internal/importcsv"
 	"app/jobs"
@@ -229,5 +230,56 @@ func TestProcessImportJobFailsWhenMappedColumnMissing(t *testing.T) {
 	}
 	if updated.ErrorMessage == nil || !strings.Contains(*updated.ErrorMessage, "gross_amount") {
 		t.Errorf("error_message = %v, want gross_amount named", updated.ErrorMessage)
+	}
+}
+
+func TestProcessImportLeavesOutSalesOfAnotherMonth(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, emptyExclusions())
+	header := "Fecha;Vendedor;Cliente;Categoría;Método;Monto;Estado;Ref\n"
+	october := "05/10/2026;ANDI;Casa Sur;Bazar;Efectivo;100,00;ok;1\n"
+	november := "01/11/2026;ANDI;Casa Sur;Bazar;Efectivo;100,00;ok;2\n"
+
+	mixed := w.addImport(t, client, "mixto.csv", header+october+november)
+	if err := actions.ProcessImport(client.Context(), mixed); err != nil {
+		t.Fatal(err)
+	}
+	if got := findImport(t, client, mixed.ID); got.Status != models.ImportCompleted || got.RowCount != 1 || got.OutOfMonthCount != 1 {
+		t.Errorf("import = %+v, want one sale in and one left out", got)
+	}
+	client.AssertDatabaseCount("transactions", 1)
+
+	other := w.addImport(t, client, "noviembre.csv", header+november)
+	if err := actions.ProcessImport(client.Context(), other); err != nil {
+		t.Fatal(err)
+	}
+	if got := findImport(t, client, other.ID); got.Status != models.ImportFailed || got.ErrorMessage == nil || !strings.Contains(*got.ErrorMessage, "octubre de 2026") {
+		t.Errorf("import = %+v, want it to fail naming the period's month", got)
+	}
+}
+
+func TestProcessImportMatchesRepsIgnoringAccents(t *testing.T) {
+	client := tests.New(t, laraveltest.FakeDisk())
+	w := buildJobWorld(t, client, emptyExclusions())
+	for _, code := range []string{"PEÑA", "PENA", "MARTIN GOMEZ"} {
+		client.Create(factories.Rep.For("workspace", w.workspace), func(r *models.Rep) { r.Code, r.Name = code, code })
+	}
+	imp := w.addImport(t, client, "ventas.csv", "Fecha;Vendedor;Cliente;Categoría;Método;Monto;Estado;Ref\n"+
+		"01/10/2026;Martín Gómez;A;Bazar;Efectivo;100,00;ok;1\n"+
+		"02/10/2026;peña;B;Bazar;Efectivo;100,00;ok;2\n"+
+		"03/10/2026;Péna;C;Bazar;Efectivo;100,00;ok;3\n")
+	if err := actions.ProcessImport(client.Context(), imp); err != nil {
+		t.Fatal(err)
+	}
+
+	txns, err := model.Query[models.Transaction]().With("rep").OrderBy("occurred_on").Get(client.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	if len(txns) != 3 || txns[0].Rep == nil || txns[0].Rep.Code != "MARTIN GOMEZ" || txns[1].Rep == nil || txns[1].Rep.Code != "PEÑA" {
+		t.Fatalf("transactions = %+v, want accents ignored and the exact spelling preferred", txns)
+	}
+	if txns[2].RepID != nil {
+		t.Errorf("ambiguous seller went to rep %d, want unassigned", *txns[2].RepID)
 	}
 }

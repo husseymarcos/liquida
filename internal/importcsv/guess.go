@@ -4,7 +4,7 @@ import (
 	"strings"
 	"unicode"
 
-	"golang.org/x/text/unicode/norm"
+	"app/internal/names"
 )
 
 var headerKeywords = []struct {
@@ -48,7 +48,7 @@ func findHeader(headers []string, used []bool, keywords []string) int {
 			if used[i] {
 				continue
 			}
-			for _, word := range strings.FieldsFunc(Fold(header), func(r rune) bool { return !unicode.IsLetter(r) }) {
+			for _, word := range strings.FieldsFunc(names.Fold(header), func(r rune) bool { return !unicode.IsLetter(r) }) {
 				if strings.HasPrefix(word, keyword) {
 					return i
 				}
@@ -56,14 +56,4 @@ func findHeader(headers []string, used []bool, keywords []string) int {
 		}
 	}
 	return -1
-}
-
-func Fold(s string) string {
-	var b strings.Builder
-	for _, r := range norm.NFD.String(strings.ToLower(strings.TrimSpace(s))) {
-		if !unicode.Is(unicode.Mn, r) {
-			b.WriteRune(r)
-		}
-	}
-	return b.String()
 }

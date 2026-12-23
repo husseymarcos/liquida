@@ -9,8 +9,10 @@ import (
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
+	"go.laravel.com/web"
 
 	"app/internal/importcsv"
+	"app/internal/names"
 	"app/models"
 )
 
@@ -75,27 +77,36 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 	}
 
 	reading.ExcludedStatuses = result.ExcludedStatuses
-	reading.SaleCount = len(result.Rows)
-	salesByMonth := map[string]int{}
-	for _, row := range result.Rows {
-		month := row.OccurredOn.String()[:len("2006-01")]
-		salesByMonth[month]++
-		if salesByMonth[month] > salesByMonth[reading.YearMonth] {
-			reading.YearMonth = month
-		}
+	reading.YearMonth = busiestMonth(result.Rows)
+	reading.Label = PeriodLabelES(reading.YearMonth)
+	rows, outOfMonth := splitByMonth(result.Rows, reading.YearMonth)
+	reading.SaleCount = len(rows)
+	reading.OtherMonthCount = outOfMonth
+	for _, row := range rows {
 		reading.GrossCents += row.GrossCents
 		if row.RepCode == "" {
 			reading.UnassignedCount++
 		} else {
-			reading.Sellers = appendFold(reading.Sellers, row.RepCode)
+			reading.Sellers = appendName(reading.Sellers, row.RepCode)
 		}
 		if row.RawCategory != nil {
-			reading.Categories = appendFold(reading.Categories, *row.RawCategory)
+			reading.Categories = appendName(reading.Categories, *row.RawCategory)
 		}
 	}
-	reading.Label = PeriodLabelES(reading.YearMonth)
-	reading.OtherMonthCount = reading.SaleCount - salesByMonth[reading.YearMonth]
 	return reading, nil
+}
+
+func busiestMonth(rows []importcsv.ParsedRow) string {
+	busiest := ""
+	salesByMonth := map[string]int{}
+	for _, row := range rows {
+		month := row.OccurredOn.String()[:len("2006-01")]
+		salesByMonth[month]++
+		if salesByMonth[month] > salesByMonth[busiest] {
+			busiest = month
+		}
+	}
+	return busiest
 }
 
 type OnboardingRep struct {
@@ -109,8 +120,7 @@ type Onboarding struct {
 	CategoryRates  []models.PlanRateRule
 	IvaMode        models.IvaMode
 	Sales          SalesReading
-	StoragePath    string
-	FileName       string
+	File           *web.Upload
 }
 
 func AwaitsOnboarding(ctx context.Context, workspaceID int64) (bool, error) {
@@ -133,21 +143,20 @@ func OnboardingIvaRateBps(workspace models.Workspace) int {
 	return 2100
 }
 
-func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onboarding) (*models.Import, error) {
-	var imp *models.Import
-	err := db.Transaction(ctx, func(tx context.Context) error {
+func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onboarding, enqueue ImportEnqueuer) (models.Import, error) {
+	return takeImport(ctx, workspace.ID, ImportFile{Upload: setup.File}, enqueue, func(tx context.Context, stored storedImportFile) (models.Import, error) {
 		awaits, err := AwaitsOnboarding(tx, workspace.ID)
 		if err != nil {
-			return err
+			return models.Import{}, err
 		}
 		if !awaits {
-			return ErrAlreadyOnboarded
+			return models.Import{}, ErrAlreadyOnboarded
 		}
 
 		for _, rep := range withFileSellers(setup.Reps, setup.Sales.Sellers) {
 			token, err := models.GeneratePortalToken()
 			if err != nil {
-				return err
+				return models.Import{}, err
 			}
 			if err := model.Create(tx, &models.Rep{
 				WorkspaceID: workspace.ID,
@@ -156,7 +165,7 @@ func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onb
 				Active:      true,
 				PortalToken: token,
 			}); err != nil {
-				return err
+				return models.Import{}, err
 			}
 		}
 
@@ -169,15 +178,15 @@ func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onb
 			SplitBps:    10_000,
 			RulesJSON: db.NewJSON(models.PlanRules{
 				DefaultRateBps: setup.DefaultRateBps,
-				RateRules:      matchFileCategories(setup.CategoryRates, setup.Sales.Categories),
+				RateRules:      setup.CategoryRates,
 				Promos:         []models.PlanPromo{},
 			}),
 		}
 		if err := EnginePlan(plan).Validate(); err != nil {
-			return err
+			return models.Import{}, err
 		}
 		if err := model.Create(tx, &plan); err != nil {
-			return err
+			return models.Import{}, err
 		}
 
 		template := models.ImportTemplate{
@@ -187,13 +196,8 @@ func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onb
 			ColumnMapJSON:   db.NewJSON(setup.Sales.Mapping),
 			FilterRulesJSON: db.NewJSON(unpaidStatuses),
 		}
-		if err := model.Create(tx, &template); err != nil {
-			return err
-		}
-		imp, err = RegisterImportForYearMonth(tx, workspace, template, setup.Sales.YearMonth, setup.StoragePath, setup.FileName, nil)
-		return err
+		return registerImport(tx, template, setup.Sales.YearMonth, stored)
 	})
-	return imp, err
 }
 
 func fillMapping(chosen, guess importcsv.ColumnMapping) importcsv.ColumnMapping {
@@ -212,48 +216,26 @@ func fillMapping(chosen, guess importcsv.ColumnMapping) importcsv.ColumnMapping 
 
 func withFileSellers(reps []OnboardingRep, sellers []string) []OnboardingRep {
 	all := make([]OnboardingRep, 0, len(reps)+len(sellers))
-	var codes []string
-	for _, rep := range reps {
+	codes := make([]string, len(reps))
+	for i, rep := range reps {
 		if rep.Code == "" {
 			rep.Code = rep.Name
 		}
-		codes = append(codes, rep.Code)
+		codes[i] = rep.Code
 		all = append(all, rep)
 	}
+	known := names.NewIndex(codes)
 	for _, seller := range sellers {
-		if !containsFold(codes, seller) {
+		if len(known.Find(seller)) == 0 {
 			all = append(all, OnboardingRep{Name: seller, Code: seller})
 		}
 	}
 	return all
 }
 
-func matchFileCategories(rates []models.PlanRateRule, categories []string) []models.PlanRateRule {
-	matched := []models.PlanRateRule{}
-	for _, rate := range rates {
-		found := false
-		for _, category := range categories {
-			if importcsv.Fold(category) == importcsv.Fold(rate.Category) {
-				found = true
-				spelled := rate
-				spelled.Category = category
-				matched = append(matched, spelled)
-			}
-		}
-		if !found {
-			matched = append(matched, rate)
-		}
+func appendName(list []string, name string) []string {
+	if slices.ContainsFunc(list, func(known string) bool { return names.Same(known, name) }) {
+		return list
 	}
-	return matched
-}
-
-func containsFold(values []string, value string) bool {
-	return slices.ContainsFunc(values, func(v string) bool { return strings.EqualFold(v, value) })
-}
-
-func appendFold(values []string, value string) []string {
-	if containsFold(values, value) {
-		return values
-	}
-	return append(values, value)
+	return append(list, name)
 }

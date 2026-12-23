@@ -52,7 +52,7 @@ func (j CalculatePeriodJob) Failed(ctx context.Context, err error) error {
 	}
 	warnings := append([]models.PeriodWarning{}, period.WarningsJSON.V...)
 	warnings = append(warnings, models.PeriodWarning{
-		Code:    "calculate_failed",
+		Code:    models.WarningCalculateFailed,
 		Message: "El cálculo del período falló: " + err.Error(),
 	})
 	return model.Update(ctx, &period, db.Values{"warnings_json": db.NewJSON(warnings)})

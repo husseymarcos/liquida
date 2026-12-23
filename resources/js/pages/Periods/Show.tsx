@@ -153,8 +153,8 @@ export default function Show({
             ) : null}
             {!closed && guardrails.stale && guardrails.has_statements ? (
                 <div className="rounded-xl bg-warn-bg px-4 py-3 text-sm font-medium text-warn">
-                    Hay movimientos o ajustes nuevos desde el último cálculo. Recalculá para actualizar las
-                    liquidaciones antes de cerrar.
+                    Cambiaron movimientos, ajustes, planes o reglas desde el último cálculo. Recalculá para actualizar
+                    las liquidaciones antes de cerrar.
                 </div>
             ) : null}
 

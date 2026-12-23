@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"strings"
+	"time"
 
 	"go.laravel.com/db"
 	"go.laravel.com/model"
@@ -14,6 +15,7 @@ import (
 
 	"app/internal/commission"
 	"app/internal/importcsv"
+	"app/internal/names"
 	"app/models"
 )
 
@@ -101,59 +103,6 @@ func ValidatePreviewPath(ctx context.Context, workspaceID int64, previewPath str
 	return nil
 }
 
-type ImportEnqueuer func(ctx context.Context, importID int64) error
-
-func RegisterImport(ctx context.Context, workspace models.Workspace, template models.ImportTemplate, period models.Period, storagePath, originalName string, enqueue ImportEnqueuer) (*models.Import, error) {
-	if template.WorkspaceID != workspace.ID {
-		return nil, fmt.Errorf("actions: template %d does not belong to workspace %d", template.ID, workspace.ID)
-	}
-
-	var imp models.Import
-	err := db.Transaction(ctx, func(tx context.Context) error {
-		fresh, err := model.Query[models.Period]().
-			WhereEq("id", period.ID).
-			WhereEq("workspace_id", workspace.ID).
-			First(tx)
-		if err != nil {
-			return fmt.Errorf("actions: period %d: %w", period.ID, err)
-		}
-		if err := RequireOpenPeriod(fresh); err != nil {
-			return err
-		}
-		imp = models.Import{
-			WorkspaceID:      workspace.ID,
-			PeriodID:         fresh.ID,
-			TemplateID:       &template.ID,
-			SourceKind:       template.SourceKind,
-			OriginalFilename: importcsv.TruncateRunes(originalName, 250),
-			StoragePath:      &storagePath,
-			Status:           models.ImportPending,
-		}
-		return model.Create(tx, &imp)
-	})
-	if err != nil {
-		return nil, err
-	}
-	if enqueue != nil {
-		if err := enqueue(ctx, imp.ID); err != nil {
-			return &imp, err
-		}
-	}
-	return &imp, nil
-}
-
-func RegisterImportForYearMonth(ctx context.Context, workspace models.Workspace, template models.ImportTemplate, yearMonth, storagePath, originalName string, enqueue ImportEnqueuer) (*models.Import, error) {
-	yearMonth = strings.TrimSpace(yearMonth)
-	if err := commission.ValidateYearMonth(yearMonth); err != nil {
-		return nil, err
-	}
-	period, err := PeriodForYearMonth(ctx, workspace.ID, yearMonth)
-	if err != nil {
-		return nil, err
-	}
-	return RegisterImport(ctx, workspace, template, period, storagePath, originalName, enqueue)
-}
-
 func ProcessImport(ctx context.Context, imp models.Import) error {
 	if imp.Status == models.ImportCompleted {
 		return nil
@@ -218,12 +167,18 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 	if err != nil {
 		return err
 	}
-	repIDByCode := make(map[string]int64, len(reps))
-	for _, rep := range reps {
-		repIDByCode[strings.ToLower(strings.TrimSpace(rep.Code))] = rep.ID
+	codes := make([]string, len(reps))
+	for i, rep := range reps {
+		codes[i] = rep.Code
+	}
+	repByCode := names.NewIndex(codes)
+
+	rows, outOfMonth := splitByMonth(result.Rows, period.YearMonth)
+	if len(rows) == 0 && outOfMonth > 0 {
+		return markImportFailed(ctx, &imp, "El archivo no tiene movimientos de "+PeriodLabelES(period.YearMonth)+".")
 	}
 
-	err = db.Transaction(ctx, func(tx context.Context) error {
+	err = ChangeOpenPeriod(ctx, period, func(tx context.Context, _ models.Period) error {
 		freshImport, err := model.Query[models.Import]().
 			WhereEq("id", imp.ID).
 			WhereEq("workspace_id", imp.WorkspaceID).
@@ -234,21 +189,11 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 		if freshImport.Status == models.ImportCompleted {
 			return errImportAlreadyCompleted
 		}
-		fresh, err := model.Query[models.Period]().
-			WhereEq("id", imp.PeriodID).
-			WhereEq("workspace_id", imp.WorkspaceID).
-			First(tx)
-		if err != nil {
-			return err
-		}
-		if err := RequireOpenPeriod(fresh); err != nil {
-			return err
-		}
 		if _, err := model.Query[models.Transaction]().
 			WhereEq("import_id", imp.ID).Delete(tx); err != nil {
 			return err
 		}
-		for _, row := range result.Rows {
+		for _, row := range rows {
 			txn := models.Transaction{
 				WorkspaceID:   imp.WorkspaceID,
 				PeriodID:      imp.PeriodID,
@@ -261,14 +206,14 @@ func ProcessImport(ctx context.Context, imp models.Import) error {
 				ExternalRef:   row.ExternalRef,
 				SourceKind:    imp.SourceKind,
 			}
-			if id, ok := repIDByCode[strings.ToLower(strings.TrimSpace(row.RepCode))]; ok {
-				txn.RepID = &id
+			if i, ok := repByCode.FindOne(row.RepCode); ok {
+				txn.RepID = &reps[i].ID
 			}
 			if err := model.Create(tx, &txn); err != nil {
 				return err
 			}
 		}
-		return markImportCompleted(tx, &imp, result)
+		return markImportCompleted(tx, &imp, rows, outOfMonth)
 	})
 	if errors.Is(err, errImportAlreadyCompleted) {
 		return nil
@@ -291,15 +236,16 @@ func failClosedImport(ctx context.Context, imp *models.Import) error {
 	return ErrPeriodClosed
 }
 
-func markImportCompleted(ctx context.Context, imp *models.Import, result importcsv.Result) error {
+func markImportCompleted(ctx context.Context, imp *models.Import, rows []importcsv.ParsedRow, outOfMonth int) error {
 	values := db.Values{
-		"status":        models.ImportCompleted,
-		"row_count":     len(result.Rows),
-		"error_message": nil,
+		"status":             models.ImportCompleted,
+		"row_count":          len(rows),
+		"out_of_month_count": outOfMonth,
+		"error_message":      nil,
 	}
-	if len(result.Rows) > 0 {
-		minDate, maxDate := result.Rows[0].OccurredOn, result.Rows[0].OccurredOn
-		for _, row := range result.Rows[1:] {
+	if len(rows) > 0 {
+		minDate, maxDate := rows[0].OccurredOn, rows[0].OccurredOn
+		for _, row := range rows[1:] {
 			if row.OccurredOn.Before(minDate) {
 				minDate = row.OccurredOn
 			}
@@ -318,11 +264,22 @@ func markImportFailed(ctx context.Context, imp *models.Import, message string) e
 		WhereEq("id", imp.ID).
 		WhereIn("status", []models.ImportStatus{models.ImportPending, models.ImportProcessing, models.ImportFailed}).
 		Update(ctx, db.Values{
-			"status":        models.ImportFailed,
-			"row_count":     0,
-			"min_date":      nil,
-			"max_date":      nil,
-			"error_message": importcsv.TruncateRunes(message, 250),
+			"status":             models.ImportFailed,
+			"row_count":          0,
+			"out_of_month_count": 0,
+			"min_date":           nil,
+			"max_date":           nil,
+			"error_message":      importcsv.TruncateRunes(message, 250),
 		})
 	return err
+}
+
+// splitByMonth keeps the rows of the period's month and counts the rest.
+func splitByMonth(rows []importcsv.ParsedRow, yearMonth string) (inMonth []importcsv.ParsedRow, outOfMonth int) {
+	for _, row := range rows {
+		if commission.InMonth(yearMonth, row.OccurredOn.In(time.UTC)) {
+			inMonth = append(inMonth, row)
+		}
+	}
+	return inMonth, len(rows) - len(inMonth)
 }

@@ -80,10 +80,14 @@ func RenderStatementPDFReport(report StatementReport) []byte {
 		doc.PreviousLabel = PeriodLabelES(prev.YearMonth)
 		doc.PreviousGross = FormatCents(prev.GrossVolumeCents)
 		doc.PreviousCommission = FormatCents(prev.CommissionCents)
-		doc.PreviousNet = FormatCents(prev.NetPayoutCents)
 		doc.DeltaGross = FormatChangeBps(stmt.GrossVolumeCents, prev.GrossVolumeCents)
 		doc.DeltaCommission = FormatChangeBps(stmt.CommissionCents, prev.CommissionCents)
-		doc.DeltaNet = FormatChangeBps(stmt.NetPayoutCents, prev.NetPayoutCents)
+		if prev.ThroughDay > 0 {
+			doc.PreviousLabel += " (1 al " + strconv.Itoa(prev.ThroughDay) + ")"
+		} else {
+			doc.PreviousNet = FormatCents(prev.NetPayoutCents)
+			doc.DeltaNet = FormatChangeBps(stmt.NetPayoutCents, prev.NetPayoutCents)
+		}
 	}
 
 	return statementpdf.RenderStatement(doc)

@@ -43,6 +43,7 @@ export interface ImportRecord {
     source_kind: string;
     original_filename: string;
     row_count: number;
+    out_of_month_count: number;
     min_date: string | null;
     max_date: string | null;
     status: string;
@@ -64,6 +65,7 @@ export interface TransactionRecord {
 
 export interface PreviewData {
     headers: string[];
+    mapping: ColumnMapping;
     rows: string[][];
     storage_path: string;
     file_name: string;

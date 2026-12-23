@@ -22,4 +22,5 @@ var All = []db.Migration{
 	{Name: "0001_01_01_000016_verify_existing_users", Run: verifyExistingUsers},
 	{Name: "0001_01_01_000017_add_signup_source_to_workspaces_table", Run: addSignupSourceToWorkspacesTable},
 	{Name: "0001_01_01_000018_create_partner_invites_table", Run: createPartnerInvitesTable},
+	{Name: "0001_01_01_000019_add_out_of_month_count_to_imports_table", Run: addOutOfMonthCountToImportsTable},
 }

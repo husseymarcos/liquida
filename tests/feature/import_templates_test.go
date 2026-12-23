@@ -118,10 +118,11 @@ func TestTemplatesIndexListsOnlyOwnWorkspaceTemplates(t *testing.T) {
 }
 
 type previewProp struct {
-	Headers     []string   `json:"headers"`
-	Rows        [][]string `json:"rows"`
-	StoragePath string     `json:"storage_path"`
-	FileName    string     `json:"file_name"`
+	Mapping     importcsv.ColumnMapping `json:"mapping"`
+	Headers     []string                `json:"headers"`
+	Rows        [][]string              `json:"rows"`
+	StoragePath string                  `json:"storage_path"`
+	FileName    string                  `json:"file_name"`
 }
 
 func TestPreviewShowsHeaderAndFirstFiveRows(t *testing.T) {
@@ -143,6 +144,9 @@ func TestPreviewShowsHeaderAndFirstFiveRows(t *testing.T) {
 	preview := resp.Prop[previewProp]("preview")
 	if len(preview.Headers) != 8 || preview.Headers[5] != "Monto" {
 		t.Errorf("preview headers = %v, want 8 with Monto at index 5", preview.Headers)
+	}
+	if want := (importcsv.ColumnMapping{Date: "Fecha", RepCode: "Vendedor", ClientName: "Cliente", Category: "Categoría", PaymentMethod: "Método", GrossAmount: "Monto", Status: "Estado"}); preview.Mapping != want {
+		t.Errorf("suggested mapping = %+v, want %+v", preview.Mapping, want)
 	}
 	if len(preview.Rows) != 5 {
 		t.Errorf("preview rows = %d, want first 5", len(preview.Rows))

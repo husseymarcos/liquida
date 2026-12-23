@@ -12,14 +12,19 @@ interface Props {
     workspace: WorkspaceProp;
     dashboard: Dashboard;
     progress: 'calculating' | 'failed' | 'ready';
+    failure: string;
 }
 
-export default function Show({ workspace, dashboard, progress }: Props) {
+export default function Show({ workspace, dashboard, progress, failure }: Props) {
     const page = usePage();
     const auth = (page.props as { auth?: { name: string; email: string } | null }).auth ?? null;
     const logout = useForm({});
 
-    const { stop } = usePoll(1200, { only: ['dashboard', 'progress'] }, { autoStart: progress === 'calculating' });
+    const { stop } = usePoll(
+        1200,
+        { only: ['dashboard', 'progress', 'failure'] },
+        { autoStart: progress === 'calculating' },
+    );
 
     useEffect(() => {
         if (progress !== 'calculating') stop();
@@ -76,8 +81,7 @@ export default function Show({ workspace, dashboard, progress }: Props) {
                                 No pudimos completar el cálculo
                             </h1>
                             <p className="mt-3 text-muted">
-                                {dashboard.checks.warnings[0]?.message ??
-                                    'Revisá la importación de ventas o volvé a calcular desde Inicio.'}
+                                {failure || 'Revisá la importación de ventas o volvé a calcular desde Inicio.'}
                             </p>
                             <div className="mt-8 flex flex-wrap items-center gap-3">
                                 <Link href={`${home}/imports`} className={buttonClass('primary', 'lg')}>

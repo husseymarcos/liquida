@@ -7,7 +7,6 @@ import (
 	"go.laravel.com/auth"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
-	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -15,6 +14,7 @@ import (
 	"app/actions"
 	"app/handlers/shared"
 	"app/internal/importcsv"
+	"app/internal/names"
 	"app/jobs"
 	"app/models"
 )
@@ -117,19 +117,11 @@ func Store(r *web.Request) *web.Response {
 		return web.Invalid("file", "Indicá qué columnas tienen la fecha, el vendedor, el cliente y el importe.")
 	}
 
-	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
-	if err != nil {
-		return web.Fail(err)
+	imp, err := actions.OnboardWorkspace(r, workspace, setupFrom(form, sales), jobs.EnqueueFirstClose)
+	if errors.Is(err, actions.ErrAlreadyOnboarded) {
+		return web.RedirectRoute("workspaces.show", "workspace", workspace.ID)
 	}
-	imp, err := actions.OnboardWorkspace(r, workspace, setupFrom(form, sales, storagePath))
 	if err != nil {
-		_ = storage.Delete(r, storagePath)
-		if errors.Is(err, actions.ErrAlreadyOnboarded) {
-			return web.RedirectRoute("workspaces.show", "workspace", workspace.ID)
-		}
-		return web.Fail(err)
-	}
-	if err := jobs.EnqueueFirstClose(r, imp.ID, imp.PeriodID); err != nil {
 		return web.Fail(err)
 	}
 	return web.RedirectRoute("workspaces.onboarding.show", "workspace", workspace.ID, "period", imp.PeriodID)
@@ -156,10 +148,12 @@ func Show(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
+	status, failure := progressOf(period, imp)
 	return inertia.Render("Onboarding/Show", inertia.Props{
 		"workspace": shared.Prop(workspace),
 		"dashboard": dashboard,
-		"progress":  progressOf(period, imp),
+		"progress":  status,
+		"failure":   failure,
 	})
 }
 
@@ -171,19 +165,22 @@ const (
 	progressReady       progress = "ready"
 )
 
-func progressOf(period models.Period, imp models.Import) progress {
+func progressOf(period models.Period, imp models.Import) (progress, string) {
 	if imp.Status == models.ImportFailed {
-		return progressFailed
+		if imp.ErrorMessage != nil {
+			return progressFailed, *imp.ErrorMessage
+		}
+		return progressFailed, ""
 	}
 	for _, warning := range period.WarningsJSON.V {
-		if warning.Code == "calculate_failed" {
-			return progressFailed
+		if warning.Code == models.WarningCalculateFailed {
+			return progressFailed, warning.Message
 		}
 	}
 	if period.Status == models.PeriodDraft {
-		return progressCalculating
+		return progressCalculating, ""
 	}
-	return progressReady
+	return progressReady, ""
 }
 
 func checkRepeats(form OnboardingForm) *web.Response {
@@ -193,7 +190,7 @@ func checkRepeats(form OnboardingForm) *web.Response {
 		if code == "" {
 			code = rep.Name
 		}
-		key := importcsv.Fold(code)
+		key := names.Fold(code)
 		if codes[key] {
 			return web.Invalid(fmt.Sprintf("reps.%d.name", i), "Repetiste a "+rep.Name+" en la lista de vendedores.")
 		}
@@ -201,7 +198,7 @@ func checkRepeats(form OnboardingForm) *web.Response {
 	}
 	categories := map[string]bool{}
 	for i, rate := range form.CategoryRates {
-		key := importcsv.Fold(rate.Category)
+		key := names.Fold(rate.Category)
 		if categories[key] {
 			return web.Invalid(fmt.Sprintf("category_rates.%d.category", i), "Repetiste el rubro "+rate.Category+".")
 		}
@@ -210,13 +207,13 @@ func checkRepeats(form OnboardingForm) *web.Response {
 	return nil
 }
 
-func setupFrom(form OnboardingForm, sales actions.SalesReading, storagePath string) actions.Onboarding {
+func setupFrom(form OnboardingForm, sales actions.SalesReading) actions.Onboarding {
 	setup := actions.Onboarding{
 		DefaultRateBps: form.DefaultRateBps,
 		IvaMode:        form.IvaMode,
 		Sales:          sales,
-		StoragePath:    storagePath,
-		FileName:       form.File.Name,
+		File:           form.File,
+		CategoryRates:  []models.PlanRateRule{},
 	}
 	for _, rep := range form.Reps {
 		setup.Reps = append(setup.Reps, actions.OnboardingRep{Name: rep.Name, Code: rep.Code})

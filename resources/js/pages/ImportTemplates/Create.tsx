@@ -27,40 +27,6 @@ const EMPTY_MAPPING: ColumnMapping = {
     external_ref: '',
 };
 
-const SUGGESTIONS: Record<keyof ColumnMapping, string[]> = {
-    date: ['fecha', 'date', 'dia', 'día'],
-    rep_code: ['vendedor', 'rep', 'codigo', 'código', 'code', 'seller'],
-    client_name: ['cliente', 'client', 'comprador', 'razon', 'razón'],
-    category: ['categoria', 'categoría', 'category', 'rubro', 'producto'],
-    payment_method: ['metodo', 'método', 'method', 'pago', 'payment', 'medio'],
-    gross_amount: ['monto', 'amount', 'importe', 'total', 'gross', 'valor', 'precio'],
-    status: ['estado', 'status', 'situacion', 'situación'],
-    external_ref: ['ref', 'referencia', 'external', 'comprobante', 'factura', 'id'],
-};
-
-function suggestMapping(headers: string[]): ColumnMapping {
-    const mapping = { ...EMPTY_MAPPING };
-    const used = new Set<number>();
-    for (const field of LOGICAL_FIELDS) {
-        const keywords = SUGGESTIONS[field.key];
-        const index = headers.findIndex((header, i) => {
-            if (used.has(i)) {
-                return false;
-            }
-            const normalized = header
-                .toLowerCase()
-                .normalize('NFD')
-                .replace(/[\u0300-\u036f]/g, '');
-            return keywords.some((word) => normalized.includes(word));
-        });
-        if (index >= 0) {
-            mapping[field.key] = headers[index];
-            used.add(index);
-        }
-    }
-    return mapping;
-}
-
 export default function Create({ workspace, sourceKind, preview }: Props) {
     const previewForm = useForm<{ file: File | null; source_kind: string }>({
         file: null,
@@ -75,7 +41,7 @@ export default function Create({ workspace, sourceKind, preview }: Props) {
 
     useEffect(() => {
         if (preview) {
-            setMapping(suggestMapping(preview.headers));
+            setMapping({ ...EMPTY_MAPPING, ...preview.mapping });
             setKind(sourceKind);
             setName((current) => current || preview.file_name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' '));
         }

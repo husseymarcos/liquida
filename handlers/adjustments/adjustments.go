@@ -1,6 +1,7 @@
 package adjustments
 
 import (
+	"context"
 	"strings"
 
 	"go.laravel.com/auth"
@@ -10,6 +11,7 @@ import (
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
 
+	"app/actions"
 	"app/handlers/shared"
 	"app/models"
 )
@@ -46,9 +48,6 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
-		return resp
-	}
 	if form.AmountCents == 0 {
 		return web.Invalid("amount_cents", "El monto no puede ser cero.")
 	}
@@ -80,7 +79,13 @@ func Store(r *web.Request) *web.Response {
 		Reason:      strings.TrimSpace(form.Reason),
 		CreatedBy:   user.ID,
 	}
-	if err := model.Create(r, &adj); err != nil {
+	err = actions.ChangeOpenPeriod(r, period, func(tx context.Context, _ models.Period) error {
+		return model.Create(tx, &adj)
+	})
+	if resp := shared.InvalidIfPeriodClosed(err, "period"); resp != nil {
+		return resp
+	}
+	if err != nil {
 		return web.Fail(err)
 	}
 
@@ -104,11 +109,14 @@ func Destroy(r *web.Request) *web.Response {
 	if err := auth.Authorize(r, models.DeleteAdjustment(&adj)); err != nil {
 		return web.Fail(err)
 	}
-	if resp := shared.GuardOpenPeriod(period, "period"); resp != nil {
+
+	err = actions.ChangeOpenPeriod(r, period, func(tx context.Context, _ models.Period) error {
+		return model.Delete(tx, &adj)
+	})
+	if resp := shared.InvalidIfPeriodClosed(err, "period"); resp != nil {
 		return resp
 	}
-
-	if err := model.Delete(r, &adj); err != nil {
+	if err != nil {
 		return web.Fail(err)
 	}
 

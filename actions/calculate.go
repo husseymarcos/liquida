@@ -2,7 +2,6 @@ package actions
 
 import (
 	"context"
-	"database/sql"
 	"errors"
 	"fmt"
 	"sort"
@@ -196,74 +195,73 @@ func calculateReps(in periodInputs, categories map[int64]string) ([]repCalculati
 }
 
 func CalculatePeriod(ctx context.Context, period models.Period) error {
-	fresh, err := model.Find[models.Period](ctx, period.ID)
-	switch {
-	case errors.Is(err, sql.ErrNoRows):
-		return fmt.Errorf("period %d: %w", period.ID, err)
-	case err != nil:
-		return err
-	}
-	period = fresh
-	if err := RequireOpenPeriod(period); err != nil {
-		return err
-	}
+	return ChangeOpenPeriod(ctx, period, func(tx context.Context, period models.Period) error {
+		in, err := loadPeriodInputs(tx, period)
+		if err != nil {
+			return err
+		}
+		missingPlan, err := in.missingPlanRepIDs()
+		if err != nil {
+			return err
+		}
+		analysis := analyzeTransactions(in.txns, in.categorizer, len(missingPlan))
+		results, err := calculateReps(in, analysis.categories)
+		if err != nil {
+			return err
+		}
 
-	in, err := loadPeriodInputs(ctx, period)
-	if err != nil {
-		return err
-	}
-	missingPlan, err := in.missingPlanRepIDs()
-	if err != nil {
-		return err
-	}
-	analysis := analyzeTransactions(in.txns, in.categorizer, len(missingPlan))
-	resolved := analysis.categories
-	results, err := calculateReps(in, resolved)
-	if err != nil {
-		return err
-	}
-	warnings := analysis.warnings
-
-	return db.Transaction(ctx, func(tx context.Context) error {
 		if _, err := model.Query[models.Statement]().
 			WhereEq("workspace_id", period.WorkspaceID).
 			WhereEq("period_id", period.ID).
 			Delete(tx); err != nil {
 			return err
 		}
-
-		for i := range in.txns {
-			txn := in.txns[i]
-			current := ""
-			if txn.ResolvedCategory != nil {
-				current = *txn.ResolvedCategory
-			}
-			if current == resolved[txn.ID] {
-				continue
-			}
-			if err := model.Update(tx, &txn, db.Values{"resolved_category": resolved[txn.ID]}); err != nil {
-				return err
-			}
+		if err := saveResolvedCategories(tx, in.txns, analysis.categories); err != nil {
+			return err
 		}
-
 		for _, result := range results {
 			if err := persistStatement(tx, period, result); err != nil {
 				return err
 			}
 		}
 
-		status := period.Status
-		if status == models.PeriodDraft {
-			status = models.PeriodReview
-		}
 		return model.Update(tx, &period, db.Values{
-			"status":        status,
-			"warnings_json": warningsForJSON(warnings),
+			"status":        models.PeriodReview,
+			"warnings_json": warningsForJSON(analysis.warnings),
 		})
 	})
 }
 
+func saveResolvedCategories(tx context.Context, txns []models.Transaction, resolved map[int64]string) error {
+	for _, txn := range txns {
+		if txn.ResolvedCategory != nil && *txn.ResolvedCategory == resolved[txn.ID] {
+			continue
+		}
+		if err := model.Update(tx, &txn, db.Values{"resolved_category": resolved[txn.ID]}); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
 func persistStatement(tx context.Context, period models.Period, result repCalculation) error {
+	stmt := result.statement()
+	stmt.WorkspaceID = period.WorkspaceID
+	stmt.PeriodID = period.ID
+	if err := model.Create(tx, &stmt); err != nil {
+		return err
+	}
+	for _, line := range result.statementLines() {
+		line.WorkspaceID = period.WorkspaceID
+		line.StatementID = stmt.ID
+		if err := model.Create(tx, &line); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+func (result repCalculation) statement() models.Statement {
 	groups := make([]models.SummaryGroup, len(result.engine.Groups))
 	for i, g := range result.engine.Groups {
 		groups[i] = models.SummaryGroup{
@@ -283,18 +281,9 @@ func persistStatement(tx context.Context, period models.Period, result repCalcul
 			AdjustmentID: adj.ID,
 		}
 	}
-	summaryJSON := db.NewJSON(models.StatementSummary{
-		Groups:            groups,
-		BaseVolumeCents:   result.engine.BaseVolumeCents,
-		LineCount:         len(result.lines),
-		UnclassifiedCount: result.engine.UnclassifiedCount,
-		Adjustments:       summaryAdjs,
-	})
 
 	planID := result.planID
-	stmt := models.Statement{
-		WorkspaceID:      period.WorkspaceID,
-		PeriodID:         period.ID,
+	return models.Statement{
 		RepID:            result.repID,
 		PlanID:           &planID,
 		GrossVolumeCents: result.engine.GrossVolumeCents,
@@ -302,47 +291,42 @@ func persistStatement(tx context.Context, period models.Period, result repCalcul
 		AdjustmentsCents: result.engine.AdjustmentsCents,
 		NetPayoutCents:   result.engine.NetPayoutCents,
 		IvaMode:          result.ivaMode,
-		SummaryJSON:      summaryJSON,
-		Status:           models.StatementDraft,
+		SummaryJSON: db.NewJSON(models.StatementSummary{
+			Groups:            groups,
+			BaseVolumeCents:   result.engine.BaseVolumeCents,
+			LineCount:         len(result.lines),
+			UnclassifiedCount: result.engine.UnclassifiedCount,
+			Adjustments:       summaryAdjs,
+		}),
+		Status: models.StatementDraft,
 	}
-	if err := model.Create(tx, &stmt); err != nil {
-		return err
-	}
+}
 
-	for _, line := range result.lines {
+func (result repCalculation) statementLines() []models.StatementLine {
+	rows := make([]models.StatementLine, len(result.lines))
+	for i, line := range result.lines {
 		src := line.source
-		txnID := src.ID
-		occurredOn := src.OccurredOn
-		clientName := src.ClientName
-		category := line.Category
-		method := line.PaymentMethod
-		grossCents := line.GrossCents
 		var externalRef *string
 		if src.ExternalRef != nil && strings.TrimSpace(*src.ExternalRef) != "" {
 			ref := strings.TrimSpace(*src.ExternalRef)
 			externalRef = &ref
 		}
-		row := models.StatementLine{
-			WorkspaceID:      period.WorkspaceID,
-			StatementID:      stmt.ID,
-			TransactionID:    &txnID,
+		rows[i] = models.StatementLine{
+			TransactionID:    &src.ID,
 			Description:      lineDescription(src, line.Category),
 			BaseCents:        line.BaseCents,
 			EffectiveRateBps: line.RateBps + line.PromoBps,
 			SplitBps:         line.SplitBps,
 			IvaAdjusted:      result.ivaMode == models.IvaExcluded,
 			CommissionCents:  line.CommissionCents,
-			OccurredOn:       &occurredOn,
-			ClientName:       &clientName,
-			Category:         &category,
-			PaymentMethod:    &method,
+			OccurredOn:       &src.OccurredOn,
+			ClientName:       &src.ClientName,
+			Category:         &line.Category,
+			PaymentMethod:    &line.PaymentMethod,
 			ExternalRef:      externalRef,
-			GrossCents:       &grossCents,
+			GrossCents:       &line.GrossCents,
 			PromoBps:         line.PromoBps,
 		}
-		if err := model.Create(tx, &row); err != nil {
-			return err
-		}
 	}
-	return nil
+	return rows
 }

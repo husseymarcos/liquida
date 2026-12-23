@@ -16,6 +16,8 @@ const (
 	PeriodClosed PeriodStatus = "closed"
 )
 
+const WarningCalculateFailed = "calculate_failed"
+
 type PeriodWarning struct {
 	Code    string `json:"code"`
 	Message string `json:"message"`

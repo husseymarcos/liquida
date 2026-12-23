@@ -2,14 +2,12 @@ package periods
 
 import (
 	"errors"
-	"fmt"
 
 	"go.laravel.com/auth"
 	"go.laravel.com/db"
 	"go.laravel.com/inertia"
 	"go.laravel.com/model"
 	"go.laravel.com/queue"
-	"go.laravel.com/storage"
 	"go.laravel.com/validation"
 	"go.laravel.com/validation/rule"
 	"go.laravel.com/web"
@@ -108,23 +106,15 @@ func AttachImport(r *web.Request) *web.Response {
 		return web.Fail(err)
 	}
 
-	storagePath, err := form.File.Store(r, storage.From(r), fmt.Sprintf("imports/%d", workspace.ID))
+	imp, err := actions.StartImport(r, workspace, template, period.YearMonth, actions.ImportFile{Upload: form.File}, jobs.EnqueueProcessImport)
+	if resp := shared.InvalidIfPeriodClosed(err, "period"); resp != nil {
+		return resp
+	}
 	if err != nil {
 		return web.Fail(err)
 	}
 
-	imp, err := actions.RegisterImport(r, workspace, template, period, storagePath, form.File.Name, jobs.EnqueueProcessImport)
-	if err != nil {
-		if imp == nil {
-			_ = storage.Delete(r, storagePath)
-		}
-		if resp := shared.InvalidIfPeriodClosed(err, "period"); resp != nil {
-			return resp
-		}
-		return web.Fail(err)
-	}
-
-	inertia.Flash(r, "toast", "Importación en cola: "+imp.OriginalFilename)
+	inertia.Flash(r, "toast", shared.ImportToast(imp))
 	return web.RedirectRoute("workspaces.periods.show", "workspace", workspace.ID, "period", period.ID)
 }
 
