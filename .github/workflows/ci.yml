@@ -57,11 +57,21 @@ jobs:
             - run: npm run check
             - run: npm run build
 
+    # Builds next to the checks. The deploy still waits for all of them.
+    kamal-image:
+        if: github.ref == 'refs/heads/main'
+        permissions:
+            contents: read
+            packages: write
+        uses: husseymarcos/solarbeam/.github/workflows/build.yml@main
+
     deploy:
-        needs: [go-lint, go-test, frontend]
+        needs: [go-lint, go-test, frontend, kamal-image]
         if: github.ref == 'refs/heads/main'
         permissions:
             contents: read
             packages: write
         uses: husseymarcos/solarbeam/.github/workflows/deploy.yml@main
+        with:
+            prebuilt: true
         secrets: inherit
