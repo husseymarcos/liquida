@@ -41,8 +41,11 @@ func Store(r *web.Request) *web.Response {
 	defer file.Close()
 
 	sales, err := actions.ReadSales(file, form.ColumnMap)
-	if err != nil {
+	if err != nil && len(sales.Headers) == 0 {
 		return web.Invalid("file", err.Error())
+	}
+	if err != nil {
+		sales.Problem = err.Error()
 	}
 	return web.JSON(sales)
 }

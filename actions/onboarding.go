@@ -20,6 +20,8 @@ var ErrAlreadyOnboarded = errors.New("actions: workspace is already set up")
 
 var ErrNoSales = errors.New("No encontramos ventas para liquidar en ese archivo.")
 
+var ErrNoSellers = errors.New("Ninguna venta de ese archivo tiene vendedor. Revisá que la columna del vendedor esté completa.")
+
 var unpaidStatuses = importcsv.FilterRules{Exclude: []importcsv.ExclusionRule{
 	{Field: string(importcsv.FieldStatus), Operator: importcsv.OpContains, Value: "anul"},
 	{Field: string(importcsv.FieldStatus), Operator: importcsv.OpContains, Value: "cancel"},
@@ -41,6 +43,7 @@ type SalesReading struct {
 	ExcludedStatuses map[string]int           `json:"excluded_statuses"`
 	Sellers          []string                 `json:"sellers"`
 	Categories       []string                 `json:"categories"`
+	Problem          string                   `json:"problem"`
 }
 
 func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReading, error) {
@@ -48,9 +51,12 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 	if err != nil {
 		return SalesReading{}, err
 	}
+	if mapping == (importcsv.ColumnMapping{}) {
+		mapping = importcsv.GuessMapping(headers)
+	}
 	reading := SalesReading{
 		Headers:          headers,
-		Mapping:          fillMapping(mapping, importcsv.GuessMapping(headers)),
+		Mapping:          mapping,
 		Missing:          []importcsv.LogicalField{},
 		ExcludedStatuses: map[string]int{},
 		Sellers:          []string{},
@@ -66,14 +72,14 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 	}
 
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return SalesReading{}, err
+		return reading, err
 	}
 	result, err := importcsv.Parse(file, reading.Mapping, unpaidStatuses)
 	if err != nil {
-		return SalesReading{}, err
+		return reading, err
 	}
 	if len(result.Rows) == 0 {
-		return SalesReading{}, ErrNoSales
+		return reading, ErrNoSales
 	}
 
 	reading.ExcludedStatuses = result.ExcludedStatuses
@@ -93,6 +99,9 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 			reading.Categories = appendName(reading.Categories, *row.RawCategory)
 		}
 	}
+	if len(reading.Sellers) == 0 {
+		return reading, ErrNoSellers
+	}
 	return reading, nil
 }
 
@@ -109,13 +118,7 @@ func busiestMonth(rows []importcsv.ParsedRow) string {
 	return busiest
 }
 
-type OnboardingRep struct {
-	Name string
-	Code string
-}
-
 type Onboarding struct {
-	Reps           []OnboardingRep
 	DefaultRateBps int
 	CategoryRates  []models.PlanRateRule
 	IvaMode        models.IvaMode
@@ -153,15 +156,15 @@ func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onb
 			return models.Import{}, ErrAlreadyOnboarded
 		}
 
-		for _, rep := range withFileSellers(setup.Reps, setup.Sales.Sellers) {
+		for _, seller := range setup.Sales.Sellers {
 			token, err := models.GeneratePortalToken()
 			if err != nil {
 				return models.Import{}, err
 			}
 			if err := model.Create(tx, &models.Rep{
 				WorkspaceID: workspace.ID,
-				Code:        strings.ToUpper(rep.Code),
-				Name:        rep.Name,
+				Code:        strings.ToUpper(seller),
+				Name:        seller,
 				Active:      true,
 				PortalToken: token,
 			}); err != nil {
@@ -198,39 +201,6 @@ func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onb
 		}
 		return registerImport(tx, template, setup.Sales.YearMonth, stored)
 	})
-}
-
-func fillMapping(chosen, guess importcsv.ColumnMapping) importcsv.ColumnMapping {
-	for _, field := range []struct{ chosen, guess *string }{
-		{&chosen.Date, &guess.Date},
-		{&chosen.RepCode, &guess.RepCode},
-		{&chosen.ClientName, &guess.ClientName},
-		{&chosen.GrossAmount, &guess.GrossAmount},
-	} {
-		if *field.chosen != "" {
-			*field.guess = *field.chosen
-		}
-	}
-	return guess
-}
-
-func withFileSellers(reps []OnboardingRep, sellers []string) []OnboardingRep {
-	all := make([]OnboardingRep, 0, len(reps)+len(sellers))
-	codes := make([]string, len(reps))
-	for i, rep := range reps {
-		if rep.Code == "" {
-			rep.Code = rep.Name
-		}
-		codes[i] = rep.Code
-		all = append(all, rep)
-	}
-	known := names.NewIndex(codes)
-	for _, seller := range sellers {
-		if len(known.Find(seller)) == 0 {
-			all = append(all, OnboardingRep{Name: seller, Code: seller})
-		}
-	}
-	return all
 }
 
 func appendName(list []string, name string) []string {

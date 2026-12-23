@@ -546,7 +546,8 @@ func newCSVReader(r io.Reader) (*csv.Reader, error) {
 	reader := csv.NewReader(io.MultiReader(strings.NewReader(firstLine), buffered))
 	reader.Comma = delimiter
 	reader.FieldsPerRecord = -1
-	reader.TrimLeadingSpace = true
+	// A tab counts as leading space, so trimming would swallow empty cells.
+	reader.TrimLeadingSpace = delimiter != '\t'
 	reader.LazyQuotes = true
 	return reader, nil
 }

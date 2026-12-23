@@ -19,18 +19,6 @@ import (
 	"app/models"
 )
 
-type RepInput struct {
-	Name string `json:"name"`
-	Code string `json:"code"`
-}
-
-func (f *RepInput) Rules() validation.Rules {
-	return validation.For(f,
-		rule.Field(&f.Name, rule.Required, rule.Max(255)).Label("vendedor"),
-		rule.Field(&f.Code, rule.Max(255)).Label("código"),
-	)
-}
-
 type CategoryRateInput struct {
 	Category string `json:"category"`
 	RateBps  int    `json:"rate_bps"`
@@ -44,7 +32,6 @@ func (f *CategoryRateInput) Rules() validation.Rules {
 }
 
 type OnboardingForm struct {
-	Reps           []RepInput              `json:"reps"`
 	DefaultRateBps int                     `json:"default_rate_bps"`
 	CategoryRates  []CategoryRateInput     `json:"category_rates"`
 	IvaMode        models.IvaMode          `json:"iva_mode"`
@@ -54,7 +41,6 @@ type OnboardingForm struct {
 
 func (f *OnboardingForm) Rules() validation.Rules {
 	return validation.For(f,
-		rule.Field(&f.Reps, rule.Required.Message("Agregá al menos un vendedor."), rule.Max(500)).Label("vendedores"),
 		rule.Field(&f.DefaultRateBps,
 			rule.Required.Message("Poné el porcentaje de comisión."),
 			rule.Min(1),
@@ -100,7 +86,7 @@ func Store(r *web.Request) *web.Response {
 	if err != nil {
 		return web.Fail(err)
 	}
-	if resp := checkRepeats(form); resp != nil {
+	if resp := checkRepeatedCategories(form); resp != nil {
 		return resp
 	}
 
@@ -183,19 +169,7 @@ func progressOf(period models.Period, imp models.Import) (progress, string) {
 	return progressReady, ""
 }
 
-func checkRepeats(form OnboardingForm) *web.Response {
-	codes := map[string]bool{}
-	for i, rep := range form.Reps {
-		code := rep.Code
-		if code == "" {
-			code = rep.Name
-		}
-		key := names.Fold(code)
-		if codes[key] {
-			return web.Invalid(fmt.Sprintf("reps.%d.name", i), "Repetiste a "+rep.Name+" en la lista de vendedores.")
-		}
-		codes[key] = true
-	}
+func checkRepeatedCategories(form OnboardingForm) *web.Response {
 	categories := map[string]bool{}
 	for i, rate := range form.CategoryRates {
 		key := names.Fold(rate.Category)
@@ -214,9 +188,6 @@ func setupFrom(form OnboardingForm, sales actions.SalesReading) actions.Onboardi
 		Sales:          sales,
 		File:           form.File,
 		CategoryRates:  []models.PlanRateRule{},
-	}
-	for _, rep := range form.Reps {
-		setup.Reps = append(setup.Reps, actions.OnboardingRep{Name: rep.Name, Code: rep.Code})
 	}
 	for _, rate := range form.CategoryRates {
 		setup.CategoryRates = append(setup.CategoryRates, models.PlanRateRule{Category: rate.Category, RateBps: rate.RateBps})

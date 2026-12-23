@@ -1,10 +1,10 @@
-import { Head, router, useForm, usePage } from '@inertiajs/react';
+import { Head, Link, router, useForm, usePage } from '@inertiajs/react';
 import { useEffect, useRef, useState } from 'react';
 import type { DragEvent, FormEvent, ReactNode } from 'react';
 
 import liquidaIcon from '../../../images/liquida-icon.webp';
 import { FileUp, LogOut } from '../../components/icons';
-import { Button, IconButton, Money, RemovableChip, Select, Spinner } from '../../components/system';
+import { Button, Card, IconButton, Money, Select, Spinner, buttonClass } from '../../components/system';
 import { formatBps } from '../../lib/format';
 import type { WorkspaceProp } from '../../types/domain';
 import type { ColumnMapping } from '../../types/imports';
@@ -16,6 +16,8 @@ interface Props {
 
 type IvaChoice = 'included' | 'excluded';
 type RequiredField = 'date' | 'rep_code' | 'client_name' | 'gross_amount';
+type ColumnField = RequiredField | 'category';
+type ColumnChoices = Record<ColumnField, string>;
 
 interface SalesReading {
     headers: string[];
@@ -30,24 +32,33 @@ interface SalesReading {
     excluded_statuses: Record<string, number>;
     sellers: string[];
     categories: string[];
+    problem: string;
+}
+
+interface CategoryRate {
+    category: string;
+    bps: number | null;
 }
 
 const EXAMPLE_CENTS = 12_100_000;
-const STEPS = ['Vendedores', 'Porcentaje', 'Importe', 'Ventas'];
+const STEPS = ['Ventas', 'Comisión'];
+const SELLERS_SHOWN = 8;
 
-const FIELD_LABELS: Record<RequiredField, string> = {
-    date: 'Fecha',
-    rep_code: 'Vendedor',
-    client_name: 'Cliente',
-    gross_amount: 'Importe',
-};
+const COLUMNS: { field: ColumnField; label: string; optional?: true }[] = [
+    { field: 'date', label: 'Fecha' },
+    { field: 'rep_code', label: 'Vendedor' },
+    { field: 'client_name', label: 'Cliente' },
+    { field: 'gross_amount', label: 'Importe' },
+    { field: 'category', label: 'Rubro (opcional)', optional: true },
+];
 
-function fold(text: string): string {
-    return text
-        .trim()
-        .toLowerCase()
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '');
+function columnChoices(mapping: ColumnMapping): ColumnChoices {
+    const { date, rep_code, client_name, gross_amount, category } = mapping;
+    return { date, rep_code, client_name, gross_amount, category };
+}
+
+function looksLikeTable(text: string): boolean {
+    return /[\t;,]/.test(text) && text.trim().includes('\n');
 }
 
 function toBps(text: string): number | null {
@@ -137,50 +148,312 @@ function Question({ title, help, children }: { title: string; help?: ReactNode; 
     );
 }
 
-export default function Create({ workspace, ivaRateBps }: Props) {
-    const page = usePage();
-    const auth = (page.props as { auth?: { name: string; email: string } | null }).auth ?? null;
-    const serverErrors = (page.props.errors ?? {}) as Record<string, string>;
-    const logout = useForm({});
+function ErrorText({ children }: { children: ReactNode }) {
+    return (
+        <p role="alert" className="text-sm text-red-700">
+            {children}
+        </p>
+    );
+}
 
-    const [step, setStep] = useState(0);
-    const [reps, setReps] = useState<string[]>([]);
-    const [draft, setDraft] = useState('');
-    const [rate, setRate] = useState<number | null>(null);
-    const [extras, setExtras] = useState<{ id: number; name: string; bps: number | null }[]>([]);
-    const [iva, setIva] = useState<IvaChoice | null>(null);
-
-    const [file, setFile] = useState<File | null>(null);
-    const [reading, setReading] = useState<SalesReading | null>(null);
-    const [columnMap, setColumnMap] = useState<Partial<ColumnMapping>>({});
-    const [alias, setAlias] = useState<Record<string, string>>({});
-    const [previewing, setPreviewing] = useState(false);
-    const [previewError, setPreviewError] = useState<string | null>(null);
-    const [submitting, setSubmitting] = useState(false);
-
+function SalesStep({
+    reading,
+    error,
+    onFile,
+    onError,
+}: {
+    reading: boolean;
+    error: string | null;
+    onFile: (file: File) => void;
+    onError: (message: string) => void;
+}) {
     const [dragOver, setDragOver] = useState(false);
     const dragDepth = useRef(0);
     const fileInput = useRef<HTMLInputElement>(null);
 
-    const addReps = (text: string) => {
-        const names = text
-            .split(/[\n\t;,]+/)
-            .map((n) => n.trim())
-            .filter(Boolean);
-        setReps((now) => names.reduce((list, n) => (list.some((r) => fold(r) === fold(n)) ? list : [...list, n]), now));
-        setDraft('');
+    const takeText = (text: string) => {
+        if (!looksLikeTable(text)) {
+            onError('Copiá la tabla entera, con la fila de títulos incluida.');
+            return;
+        }
+        onFile(new File([text], 'ventas-pegadas.tsv', { type: 'text/tab-separated-values' }));
     };
 
-    const previewFile = async (nextFile: File, nextMap: Partial<ColumnMapping> = {}) => {
-        setFile(nextFile);
-        setColumnMap(nextMap);
+    const pasteFromClipboard = async () => {
+        try {
+            takeText(await navigator.clipboard.readText());
+        } catch {
+            onError('Tu navegador no nos dejó leer lo que copiaste. Probá con Ctrl+V, o ⌘V en Mac.');
+        }
+    };
+
+    useEffect(() => {
+        const onPaste = (event: ClipboardEvent) => {
+            if (reading || !event.clipboardData) return;
+            event.preventDefault();
+            // Excel also puts a picture of the cells on the clipboard, so text goes first.
+            const text = event.clipboardData.getData('text');
+            const pastedFile = event.clipboardData.files[0];
+            if (!text && pastedFile) onFile(pastedFile);
+            else takeText(text);
+        };
+        document.addEventListener('paste', onPaste);
+        return () => document.removeEventListener('paste', onPaste);
+    });
+
+    return (
+        <Question
+            title="Empecemos por tus ventas del mes"
+            help="Con eso armamos la lista de vendedores y calculamos cuánto le toca a cada uno."
+        >
+            <input
+                ref={fileInput}
+                type="file"
+                aria-label="Archivo de ventas"
+                accept=".csv,.tsv,.txt"
+                className="hidden"
+                onChange={(e) => {
+                    const chosen = e.target.files?.[0];
+                    if (chosen) onFile(chosen);
+                    e.target.value = '';
+                }}
+            />
+            <div
+                onDragEnter={(e: DragEvent) => {
+                    e.preventDefault();
+                    dragDepth.current++;
+                    setDragOver(true);
+                }}
+                onDragOver={(e: DragEvent) => e.preventDefault()}
+                onDragLeave={() => {
+                    dragDepth.current = Math.max(0, dragDepth.current - 1);
+                    if (!dragDepth.current) setDragOver(false);
+                }}
+                onDrop={(e: DragEvent) => {
+                    e.preventDefault();
+                    dragDepth.current = 0;
+                    setDragOver(false);
+                    const dropped = e.dataTransfer.files[0];
+                    if (dropped && !reading) onFile(dropped);
+                }}
+                data-over={dragOver || undefined}
+                className="ds-drop flex min-h-64 flex-col items-center justify-center gap-5 p-6 text-center"
+            >
+                {reading ? (
+                    <div className="flex items-center gap-3 text-muted" role="status">
+                        <Spinner />
+                        Leyendo tus ventas...
+                    </div>
+                ) : (
+                    <>
+                        <p className="text-lg font-medium">
+                            {dragOver ? 'Soltalo acá' : 'Arrastrá un CSV o pegá las celdas de tu Excel'}
+                        </p>
+                        <div className="flex flex-wrap justify-center gap-2">
+                            <Button
+                                size="lg"
+                                icon={<FileUp className="h-4 w-4" />}
+                                onClick={() => fileInput.current?.click()}
+                            >
+                                Elegir archivo
+                            </Button>
+                            <Button variant="secondary" size="lg" onClick={() => void pasteFromClipboard()}>
+                                Pegar desde Excel
+                            </Button>
+                        </div>
+                    </>
+                )}
+                {error && !reading && <ErrorText>{error}</ErrorText>}
+            </div>
+            <p className="mt-4 text-sm text-muted">
+                Necesitamos la fecha, el vendedor, el cliente y el importe de cada venta. Si hay más columnas, no pasa
+                nada.
+            </p>
+        </Question>
+    );
+}
+
+function ColumnsStep({
+    sales,
+    loading,
+    error,
+    onConfirm,
+    onChangeFile,
+}: {
+    sales: SalesReading;
+    loading: boolean;
+    error: string | null;
+    onConfirm: (columns: ColumnChoices) => void;
+    onChangeFile: () => void;
+}) {
+    const [columns, setColumns] = useState(columnChoices(sales.mapping));
+    const chosen = Object.values(columns).filter(Boolean);
+    const incomplete = COLUMNS.some(({ field, optional }) => !optional && !columns[field]);
+    const repeated = new Set(chosen).size < chosen.length;
+
+    return (
+        <form
+            onSubmit={(e) => {
+                e.preventDefault();
+                onConfirm(columns);
+            }}
+        >
+            <Question title="¿Qué hay en cada columna?" help="Elegí el título de la columna que tiene cada dato.">
+                <div className="grid gap-4 sm:grid-cols-2">
+                    {COLUMNS.map(({ field, label, optional }) => (
+                        <div key={field} className="space-y-1">
+                            <span className="block text-sm font-medium">{label}</span>
+                            <Select
+                                label={`Columna de ${label}`}
+                                className="w-full"
+                                value={columns[field]}
+                                onChange={(header) => setColumns({ ...columns, [field]: header })}
+                                options={[
+                                    { value: '', label: optional ? 'Ninguna' : 'Elegir columna' },
+                                    ...sales.headers.filter(Boolean).map((h) => ({ value: h, label: h })),
+                                ]}
+                            />
+                        </div>
+                    ))}
+                </div>
+                <div className="mt-6 space-y-2">
+                    {repeated && <ErrorText>Elegí una columna distinta para cada dato.</ErrorText>}
+                    {error && <ErrorText>{error}</ErrorText>}
+                </div>
+            </Question>
+            <div className="mt-6 flex flex-wrap items-center gap-2 pb-6">
+                <Button type="submit" size="lg" loading={loading} disabled={repeated || incomplete}>
+                    Continuar
+                </Button>
+                <Button variant="ghost" size="lg" disabled={loading} onClick={onChangeFile}>
+                    Cambiar archivo
+                </Button>
+            </div>
+        </form>
+    );
+}
+
+function SalesSummary({ sales, onFixColumns }: { sales: SalesReading; onFixColumns: () => void }) {
+    const leftOut = Object.values(sales.excluded_statuses).reduce((sum, n) => sum + n, 0) + sales.other_month_count;
+    const hiddenSellers = sales.sellers.length - SELLERS_SHOWN;
+
+    return (
+        <Card className="ds-rise p-5 sm:p-6">
+            <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
+                <p className="text-lg font-medium">
+                    {count(sales.sale_count, 'venta', 'ventas')} de {sales.label.toLowerCase()}
+                </p>
+                <Money cents={sales.gross_cents} className="text-lg font-medium" />
+            </div>
+            <p className="mt-4 text-sm text-muted">{count(sales.sellers.length, 'vendedor', 'vendedores')}</p>
+            <p className="mt-1 wrap-anywhere">
+                {sales.sellers.slice(0, SELLERS_SHOWN).join(', ')}
+                {hiddenSellers > 0 && ` y ${hiddenSellers} más`}
+            </p>
+            {(leftOut > 0 || sales.unassigned_count > 0) && (
+                <div className="mt-4 space-y-1 text-sm text-muted">
+                    {leftOut > 0 && (
+                        <p>
+                            No contamos{' '}
+                            {count(
+                                leftOut,
+                                'venta anulada, pendiente, de prueba o de otro mes',
+                                'ventas anuladas, pendientes, de prueba o de otro mes',
+                            )}
+                            .
+                        </p>
+                    )}
+                    {sales.unassigned_count > 0 && (
+                        <p>{count(sales.unassigned_count, 'venta no tiene', 'ventas no tienen')} vendedor asignado.</p>
+                    )}
+                </div>
+            )}
+            <Button variant="ghost" size="sm" className="mt-4 -ml-3" onClick={onFixColumns}>
+                ¿Algo no coincide? Revisar columnas
+            </Button>
+        </Card>
+    );
+}
+
+function CategoryRates({
+    categories,
+    rates,
+    onChange,
+}: {
+    categories: string[];
+    rates: CategoryRate[];
+    onChange: (rates: CategoryRate[]) => void;
+}) {
+    const free = categories.filter((category) => !rates.some((r) => r.category === category));
+    if (categories.length === 0) return null;
+
+    return (
+        <div className="mt-6 space-y-3">
+            {rates.map((rate, i) => {
+                const patch = (next: Partial<CategoryRate>) =>
+                    onChange(rates.map((r, at) => (at === i ? { ...r, ...next } : r)));
+                return (
+                    <div key={rate.category} className="flex flex-wrap items-center gap-2">
+                        <Select
+                            label="Rubro"
+                            className="w-52"
+                            value={rate.category}
+                            onChange={(category) => patch({ category })}
+                            options={categories
+                                .filter((c) => c === rate.category || free.includes(c))
+                                .map((c) => ({ value: c, label: c }))}
+                        />
+                        <RateInput
+                            label={`Porcentaje de ${rate.category}`}
+                            bps={rate.bps}
+                            onChange={(bps) => patch({ bps })}
+                            className="w-20!"
+                        />
+                        <span>%</span>
+                        <Button variant="ghost" size="sm" onClick={() => onChange(rates.filter((_, at) => at !== i))}>
+                            Quitar
+                        </Button>
+                    </div>
+                );
+            })}
+            {free.length > 0 && (
+                <Button
+                    variant="secondary"
+                    size="sm"
+                    onClick={() => onChange([...rates, { category: free[0], bps: null }])}
+                >
+                    Un rubro paga distinto
+                </Button>
+            )}
+        </div>
+    );
+}
+
+export default function Create({ workspace, ivaRateBps }: Props) {
+    const page = usePage();
+    const auth = (page.props as { auth?: { name: string; email: string } | null }).auth ?? null;
+    const serverError = Object.values((page.props.errors ?? {}) as Record<string, string>)[0];
+    const logout = useForm({});
+
+    const [file, setFile] = useState<File | null>(null);
+    const [sales, setSales] = useState<SalesReading | null>(null);
+    const [fixingColumns, setFixingColumns] = useState(false);
+    const [previewing, setPreviewing] = useState(false);
+    const [previewError, setPreviewError] = useState<string | null>(null);
+
+    const [rate, setRate] = useState<number | null>(null);
+    const [categoryRates, setCategoryRates] = useState<CategoryRate[]>([]);
+    const [iva, setIva] = useState<IvaChoice | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+
+    const readSales = async (nextFile: File, columns?: ColumnMapping) => {
         setPreviewing(true);
         setPreviewError(null);
 
         const body = new FormData();
         body.append('file', nextFile);
-        for (const [key, value] of Object.entries(nextMap)) {
-            if (value) body.append(`column_map[${key}]`, value);
+        for (const [field, header] of Object.entries(columns ?? {})) {
+            body.append(`column_map[${field}]`, header);
         }
 
         try {
@@ -199,91 +472,50 @@ export default function Create({ workspace, ivaRateBps }: Props) {
                 | { message?: string; errors?: Record<string, string | string[]> }
                 | null;
 
-            if (!response.ok) {
-                const fileErr = payload && 'errors' in payload ? payload.errors?.file : undefined;
-                const firstErr = Array.isArray(fileErr) ? fileErr[0] : fileErr;
-                setReading(null);
+            if (!response.ok || !payload || !('headers' in payload)) {
+                const failure = payload && !('headers' in payload) ? payload : null;
+                const fileError = failure?.errors?.file;
                 setPreviewError(
-                    firstErr ??
-                        (payload && 'message' in payload ? payload.message : null) ??
+                    (Array.isArray(fileError) ? fileError[0] : fileError) ??
+                        failure?.message ??
                         'No pudimos leer el archivo.',
                 );
                 return;
             }
 
-            if (payload && 'headers' in payload) {
-                setReading(payload);
-                setAlias({});
-            }
+            setFile(nextFile);
+            setSales(payload);
+            setFixingColumns(payload.missing.length > 0 || payload.problem !== '');
+            setPreviewError(payload.problem || null);
+            setCategoryRates((rates) => rates.filter((r) => payload.categories.includes(r.category)));
         } catch {
-            setReading(null);
             setPreviewError('No pudimos conectarnos para leer el archivo. Probá de nuevo.');
         } finally {
             setPreviewing(false);
         }
     };
 
-    const resetFile = () => {
+    const changeFile = () => {
         setFile(null);
-        setReading(null);
-        setColumnMap({});
-        setAlias({});
+        setSales(null);
+        setFixingColumns(false);
         setPreviewError(null);
     };
 
-    const known = (name: string) => reps.find((r) => fold(r) === fold(name));
-    const strangers = reading ? reading.sellers.filter((name) => !known(name)) : [];
-    const excludedTotal = reading
-        ? Object.values(reading.excluded_statuses).reduce((sum, n) => sum + n, 0) + reading.other_month_count
-        : 0;
-    const inMonthCount = reading ? reading.sale_count : 0;
+    const canCalculate = rate !== null && rate > 0 && iva !== null && categoryRates.every((r) => r.bps !== null);
 
-    const pending = draft.trim();
-    const canGo = [
-        reps.length > 0 || pending !== '',
-        rate !== null && rate > 0 && extras.every((e) => !e.name.trim() || e.bps !== null),
-        iva !== null,
-        Boolean(file && reading && reading.missing.length === 0 && reading.sale_count > 0 && !previewing),
-    ][step];
-
-    const submitOnboarding = () => {
-        if (!file || !reading || rate === null || !iva) return;
-
-        const codeByRep = new Map<string, string>();
-        for (const [fileSeller, repName] of Object.entries(alias)) {
-            if (repName) codeByRep.set(repName, fileSeller);
-        }
-
-        const repPayload = reps.map((name) => ({
-            name,
-            code: codeByRep.get(name) ?? '',
-        }));
-
-        const categoryPayload = extras
-            .filter((e) => e.name.trim() && e.bps !== null)
-            .map((e) => ({
-                category: e.name.trim(),
-                rate_bps: e.bps!,
-            }));
+    const calculate = (e: FormEvent) => {
+        e.preventDefault();
+        if (!file || !sales || !canCalculate || submitting) return;
 
         setSubmitting(true);
         router.post(
             `/workspaces/${workspace.id}/onboarding`,
             {
-                reps: repPayload,
                 default_rate_bps: rate,
-                category_rates: categoryPayload,
+                category_rates: categoryRates.map((r) => ({ category: r.category, rate_bps: r.bps })),
                 iva_mode: iva,
-                column_map: {
-                    date: reading.mapping.date,
-                    rep_code: reading.mapping.rep_code,
-                    client_name: reading.mapping.client_name,
-                    category: reading.mapping.category,
-                    payment_method: reading.mapping.payment_method,
-                    gross_amount: reading.mapping.gross_amount,
-                    status: reading.mapping.status,
-                    external_ref: reading.mapping.external_ref ?? '',
-                },
+                column_map: { ...sales.mapping, external_ref: sales.mapping.external_ref ?? '' },
                 file,
             },
             {
@@ -294,41 +526,8 @@ export default function Create({ workspace, ivaRateBps }: Props) {
         );
     };
 
-    const go = (e?: FormEvent) => {
-        e?.preventDefault();
-        if (!canGo || submitting) return;
-        if (step === 0 && pending) addReps(draft);
-        if (step === 3) {
-            submitOnboarding();
-            return;
-        }
-        setStep(step + 1);
-    };
-
-    const first = reps[0]?.split(' ')[0] ?? 'el vendedor';
-    const firstServerError = Object.values(serverErrors)[0];
-
-    const dropBind = {
-        onDragEnter: (e: DragEvent) => {
-            e.preventDefault();
-            dragDepth.current++;
-            setDragOver(true);
-        },
-        onDragOver: (e: DragEvent) => e.preventDefault(),
-        onDragLeave: () => {
-            dragDepth.current = Math.max(0, dragDepth.current - 1);
-            if (!dragDepth.current) setDragOver(false);
-        },
-        onDrop: (e: DragEvent) => {
-            e.preventDefault();
-            dragDepth.current = 0;
-            setDragOver(false);
-            const dropped = e.dataTransfer.files[0];
-            if (dropped) void previewFile(dropped);
-        },
-    };
-
-    const usedAliasTargets = new Set(Object.values(alias).filter(Boolean));
+    const step = sales && !fixingColumns ? 1 : 0;
+    const firstSeller = sales?.sellers[0] ?? 'El vendedor';
 
     return (
         <>
@@ -338,28 +537,35 @@ export default function Create({ workspace, ivaRateBps }: Props) {
                     <div className="flex min-w-0 items-center gap-3">
                         <img src={liquidaIcon} alt="liquida." className="h-11 w-11 shrink-0 drop-shadow-sm" />
                         <div className="min-w-0">
-                            <p className="truncate text-2xl leading-tight font-medium tracking-tight">
+                            <p className="truncate text-xl leading-tight sm:text-2xl font-medium tracking-tight">
                                 Tu primer cierre
                             </p>
                             <p className="truncate text-xs text-muted">{workspace.name}</p>
                         </div>
                     </div>
-                    {auth && (
-                        <form
-                            onSubmit={(e) => {
-                                e.preventDefault();
-                                logout.post('/logout');
-                            }}
-                        >
-                            <IconButton type="submit" label={`Cerrar sesión de ${auth.email}`}>
-                                <LogOut />
-                            </IconButton>
-                        </form>
-                    )}
+                    <div className="flex shrink-0 items-center gap-2">
+                        <Link href={`/workspaces/${workspace.id}`} className={buttonClass('ghost')}>
+                            <span>
+                                Omitir<span className="hidden sm:inline"> por ahora</span>
+                            </span>
+                        </Link>
+                        {auth && (
+                            <form
+                                onSubmit={(e) => {
+                                    e.preventDefault();
+                                    logout.post('/logout');
+                                }}
+                            >
+                                <IconButton type="submit" label={`Cerrar sesión de ${auth.email}`}>
+                                    <LogOut />
+                                </IconButton>
+                            </form>
+                        )}
+                    </div>
                 </header>
 
                 <div className="mx-auto mt-6 w-full max-w-2xl">
-                    <ol className="grid grid-cols-4 gap-2" aria-label="Avance">
+                    <ol className="grid grid-cols-2 gap-2" aria-label="Avance">
                         {STEPS.map((name, i) => (
                             <li key={name} aria-current={i === step ? 'step' : undefined}>
                                 <div className="ds-step-bar" data-done={i < step || undefined} />
@@ -373,354 +579,111 @@ export default function Create({ workspace, ivaRateBps }: Props) {
                     </ol>
                 </div>
 
-                <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col pt-12 sm:pt-20">
-                    <form onSubmit={go} key={step}>
-                        {step === 0 && (
-                            <Question
-                                title="¿Quiénes cobran comisión?"
-                                help="Con el nombre alcanza. Si los tenés en una planilla, copiá la columna y pegala acá."
-                            >
-                                <div className="flex gap-2">
-                                    <input
-                                        autoFocus
-                                        aria-label="Nombre del vendedor"
-                                        placeholder="Martín Gómez"
-                                        className="ds-input min-h-12! rounded-full! px-5! text-[1rem]!"
-                                        value={draft}
-                                        onChange={(e) => setDraft(e.target.value)}
-                                        onPaste={(e) => {
-                                            const text = e.clipboardData.getData('text');
-                                            if (!/[\n\t]/.test(text.trim())) return;
-                                            e.preventDefault();
-                                            addReps(text);
-                                        }}
-                                        onKeyDown={(e) => {
-                                            if (e.key !== 'Enter' || !pending) return;
-                                            e.preventDefault();
-                                            addReps(draft);
-                                        }}
-                                    />
-                                    <Button
-                                        variant="secondary"
-                                        size="lg"
-                                        className="h-12!"
-                                        disabled={!pending}
-                                        onClick={() => addReps(draft)}
-                                    >
-                                        Agregar
-                                    </Button>
-                                </div>
-                                <div className="mt-5 flex min-h-8 flex-wrap gap-2" aria-live="polite">
-                                    {reps.map((name) => (
-                                        <RemovableChip
-                                            key={name}
-                                            onRemove={() => setReps(reps.filter((r) => r !== name))}
-                                        >
-                                            {name}
-                                        </RemovableChip>
-                                    ))}
-                                </div>
-                            </Question>
-                        )}
+                <main className="mx-auto flex w-full max-w-2xl flex-1 flex-col pt-10 sm:pt-14">
+                    {!sales && (
+                        <SalesStep
+                            reading={previewing}
+                            error={previewError}
+                            onFile={(chosen) => void readSales(chosen)}
+                            onError={setPreviewError}
+                        />
+                    )}
 
-                        {step === 1 && (
-                            <Question
-                                title="¿Qué porcentaje de cada venta les pagás?"
-                                help="Es el punto de partida para todos. Después podés darle un plan propio a cada vendedor."
-                            >
-                                <label className="flex items-center gap-3 text-5xl font-medium tracking-tight">
-                                    <RateInput
-                                        autoFocus
-                                        label="Porcentaje de comisión"
-                                        bps={rate}
-                                        onChange={setRate}
-                                        className="h-20 w-44! rounded-3xl! px-6! text-5xl!"
-                                    />
-                                    %
-                                </label>
-                                <div className="mt-6 space-y-3">
-                                    {extras.map((extra) => {
-                                        const patch = (next: Partial<typeof extra>) =>
-                                            setExtras(extras.map((e) => (e.id === extra.id ? { ...e, ...next } : e)));
-                                        return (
-                                            <div key={extra.id} className="flex items-center gap-2">
-                                                <input
-                                                    autoFocus
-                                                    aria-label="Rubro"
-                                                    placeholder="Climatización"
-                                                    className="ds-input max-w-64"
-                                                    value={extra.name}
-                                                    onChange={(e) => patch({ name: e.target.value })}
-                                                />
-                                                <RateInput
-                                                    label={`Porcentaje de ${extra.name || 'ese rubro'}`}
-                                                    bps={extra.bps}
-                                                    onChange={(bps) => patch({ bps })}
-                                                    className="w-20!"
-                                                />
-                                                <span>%</span>
-                                                <Button
-                                                    variant="ghost"
-                                                    size="sm"
-                                                    onClick={() => setExtras(extras.filter((e) => e.id !== extra.id))}
-                                                >
-                                                    Quitar
-                                                </Button>
-                                            </div>
-                                        );
-                                    })}
-                                    <Button
-                                        variant="secondary"
-                                        onClick={() => setExtras([...extras, { id: Date.now(), name: '', bps: null }])}
-                                    >
-                                        Un rubro paga distinto
-                                    </Button>
-                                </div>
-                            </Question>
-                        )}
+                    {sales && file && fixingColumns && (
+                        <ColumnsStep
+                            sales={sales}
+                            loading={previewing}
+                            error={previewError}
+                            onConfirm={(columns) => void readSales(file, { ...sales.mapping, ...columns })}
+                            onChangeFile={changeFile}
+                        />
+                    )}
 
-                        {step === 2 && (
-                            <Question
-                                title="¿La comisión se calcula con o sin IVA?"
-                                help={
-                                    <>
-                                        Así quedaría una venta de <Money cents={EXAMPLE_CENTS} className="text-fg" /> al{' '}
-                                        {rateText(rate ?? 0)}%.
-                                    </>
-                                }
-                            >
-                                <div className="grid gap-3 sm:grid-cols-2">
-                                    {(
-                                        [
-                                            ['included', 'Sobre el total', 'Con el IVA incluido.'],
-                                            [
-                                                'excluded',
-                                                'Sobre el neto',
-                                                `Primero restamos el ${formatBps(ivaRateBps)} de IVA.`,
-                                            ],
-                                        ] as const
-                                    ).map(([mode, title, text]) => (
-                                        <button
-                                            key={mode}
-                                            type="button"
-                                            aria-pressed={iva === mode}
-                                            onClick={() => setIva(mode)}
-                                            className="ds-choice p-6"
-                                        >
-                                            <span className="block text-lg font-medium">{title}</span>
-                                            <span className="mt-1 block text-sm text-muted">{text}</span>
-                                            <span className="mt-6 block text-sm">
-                                                {first} cobra{' '}
-                                                <Money
-                                                    cents={exampleCommission(
-                                                        EXAMPLE_CENTS,
-                                                        rate ?? 0,
-                                                        mode,
-                                                        ivaRateBps,
-                                                    )}
-                                                    className="font-medium"
-                                                />
-                                            </span>
-                                        </button>
-                                    ))}
-                                </div>
-                            </Question>
-                        )}
+                    {sales && !fixingColumns && (
+                        <form onSubmit={calculate}>
+                            <SalesSummary sales={sales} onFixColumns={() => setFixingColumns(true)} />
 
-                        {step === 3 && (
-                            <Question
-                                title={reading ? 'Esto encontramos en tu archivo' : 'Ahora, las ventas del mes'}
-                                help={
-                                    reading
-                                        ? undefined
-                                        : 'Exportalas de tu sistema como CSV. Necesitamos fecha, cliente, vendedor e importe.'
-                                }
-                            >
-                                <input
-                                    ref={fileInput}
-                                    type="file"
-                                    accept=".csv,.tsv,.txt,.xlsx,.xls"
-                                    className="hidden"
-                                    onChange={(e) => {
-                                        const chosen = e.target.files?.[0];
-                                        if (chosen) void previewFile(chosen);
-                                        e.target.value = '';
-                                    }}
-                                />
-
-                                {!reading && (
-                                    <div
-                                        {...dropBind}
-                                        data-over={dragOver || undefined}
-                                        className="ds-drop flex min-h-64 flex-col items-center justify-center gap-4 p-6 text-center"
-                                    >
-                                        {previewing ? (
-                                            <div className="flex items-center gap-3 text-muted">
-                                                <Spinner />
-                                                <span>Leyendo archivo...</span>
-                                            </div>
-                                        ) : (
-                                            <>
-                                                <p className="text-lg font-medium">
-                                                    {dragOver ? 'Soltalo acá' : 'Arrastrá el CSV de ventas'}
-                                                </p>
-                                                <Button
-                                                    variant="primary"
-                                                    size="lg"
-                                                    icon={<FileUp className="h-4 w-4" />}
-                                                    onClick={() => fileInput.current?.click()}
-                                                >
-                                                    Elegir archivo
-                                                </Button>
-                                            </>
-                                        )}
-                                        {previewError && (
-                                            <p role="alert" className="max-w-sm text-sm text-red-700">
-                                                {previewError}
-                                            </p>
-                                        )}
-                                    </div>
-                                )}
-
-                                {reading && (
-                                    <div className="space-y-6">
-                                        {reading.missing.length > 0 ? (
-                                            <div className="space-y-4">
-                                                <p className="text-sm text-muted">
-                                                    Indicá qué columnas de{' '}
-                                                    <span className="font-medium text-fg">{file?.name}</span>{' '}
-                                                    corresponden a cada dato:
-                                                </p>
-                                                <div className="grid gap-3 sm:grid-cols-2">
-                                                    {reading.missing.map((field) => (
-                                                        <div key={field} className="space-y-1">
-                                                            <span className="block text-xs font-medium text-muted">
-                                                                {FIELD_LABELS[field]}
-                                                            </span>
-                                                            <Select
-                                                                label={`Columna de ${FIELD_LABELS[field]}`}
-                                                                className="w-full"
-                                                                value={columnMap[field] ?? ''}
-                                                                onChange={(header) => {
-                                                                    const nextMap = { ...columnMap, [field]: header };
-                                                                    setColumnMap(nextMap);
-                                                                    const allPicked = reading.missing.every((f) =>
-                                                                        Boolean(nextMap[f]),
-                                                                    );
-                                                                    if (allPicked && file) {
-                                                                        void previewFile(file, nextMap);
-                                                                    }
-                                                                }}
-                                                                options={[
-                                                                    { value: '', label: 'Elegir columna' },
-                                                                    ...reading.headers.map((h) => ({
-                                                                        value: h,
-                                                                        label: h,
-                                                                    })),
-                                                                ]}
-                                                            />
-                                                        </div>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        ) : (
-                                            <>
-                                                <p className="text-lg">
-                                                    {count(inMonthCount, 'venta', 'ventas')} de{' '}
-                                                    {reading.label.toLowerCase()}.
-                                                    {excludedTotal > 0 &&
-                                                        ` Dejamos afuera ${excludedTotal}: anuladas, de prueba o de otro mes.`}
-                                                </p>
-                                                {reading.unassigned_count > 0 && (
-                                                    <p className="text-sm text-muted">
-                                                        {count(
-                                                            reading.unassigned_count,
-                                                            'venta no tiene',
-                                                            'ventas no tienen',
-                                                        )}{' '}
-                                                        vendedor asignado.
-                                                    </p>
-                                                )}
-                                                {strangers.length > 0 && (
-                                                    <div>
-                                                        <p className="text-sm text-muted">
-                                                            Estos nombres no están en tu lista. ¿Los agregamos?
-                                                        </p>
-                                                        <ul className="mt-3 space-y-2">
-                                                            {strangers.map((name) => {
-                                                                const current = alias[name] ?? '';
-                                                                const availableReps = reps.filter(
-                                                                    (r) => r === current || !usedAliasTargets.has(r),
-                                                                );
-                                                                return (
-                                                                    <li
-                                                                        key={name}
-                                                                        className="flex flex-wrap items-center justify-between gap-2"
-                                                                    >
-                                                                        <span className="font-medium">{name}</span>
-                                                                        <Select
-                                                                            label={`Qué hacer con ${name}`}
-                                                                            className="w-60"
-                                                                            value={current}
-                                                                            onChange={(to) =>
-                                                                                setAlias({ ...alias, [name]: to })
-                                                                            }
-                                                                            options={[
-                                                                                {
-                                                                                    value: '',
-                                                                                    label: 'Agregar como nuevo',
-                                                                                },
-                                                                                ...availableReps.map((r) => ({
-                                                                                    value: r,
-                                                                                    label: `Es ${r}`,
-                                                                                })),
-                                                                            ]}
-                                                                        />
-                                                                    </li>
-                                                                );
-                                                            })}
-                                                        </ul>
-                                                    </div>
-                                                )}
-                                            </>
-                                        )}
-
-                                        {previewError && (
-                                            <p role="alert" className="text-sm text-red-700">
-                                                {previewError}
-                                            </p>
-                                        )}
-
-                                        <Button variant="ghost" size="sm" onClick={resetFile}>
-                                            Subir otro archivo
-                                        </Button>
-                                    </div>
-                                )}
-                            </Question>
-                        )}
-
-                        {firstServerError && (
-                            <p role="alert" className="mt-6 text-sm text-red-700">
-                                {firstServerError}
-                            </p>
-                        )}
-
-                        <div className="mt-10 flex items-center gap-2 pb-6">
-                            <Button type="submit" size="lg" disabled={!canGo} loading={submitting}>
-                                {step === 3 ? 'Calcular' : 'Continuar'}
-                            </Button>
-                            {step > 0 && (
-                                <Button
-                                    variant="ghost"
-                                    size="lg"
-                                    disabled={submitting}
-                                    onClick={() => setStep(step - 1)}
+                            <div className="mt-10">
+                                <Question
+                                    title="¿Qué comisión pagás?"
+                                    help="La misma para todos, por ahora. Después podés darle un plan propio a cada vendedor."
                                 >
-                                    Volver
-                                </Button>
+                                    <label className="flex items-center gap-3 text-5xl font-medium tracking-tight">
+                                        <RateInput
+                                            autoFocus
+                                            label="Porcentaje de comisión"
+                                            bps={rate}
+                                            onChange={setRate}
+                                            className="h-20 w-44! rounded-3xl! px-6! text-5xl!"
+                                        />
+                                        %
+                                    </label>
+                                    <CategoryRates
+                                        categories={sales.categories}
+                                        rates={categoryRates}
+                                        onChange={setCategoryRates}
+                                    />
+
+                                    <h2 id="iva" className="mt-10 text-xl font-medium tracking-tight">
+                                        ¿Sobre qué importe?
+                                    </h2>
+                                    <p className="mt-1 text-sm text-muted">
+                                        Ejemplo con una venta de <Money cents={EXAMPLE_CENTS} className="text-fg" />.
+                                    </p>
+                                    <div role="group" aria-labelledby="iva" className="mt-4 grid gap-3 sm:grid-cols-2">
+                                        {(
+                                            [
+                                                ['included', 'El total', 'Con el IVA incluido.'],
+                                                [
+                                                    'excluded',
+                                                    'El neto',
+                                                    `Primero restamos el ${formatBps(ivaRateBps)} de IVA.`,
+                                                ],
+                                            ] as const
+                                        ).map(([mode, title, text]) => (
+                                            <button
+                                                key={mode}
+                                                type="button"
+                                                aria-pressed={iva === mode}
+                                                onClick={() => setIva(mode)}
+                                                className="ds-choice min-w-0 p-5"
+                                            >
+                                                <span className="block text-lg font-medium">{title}</span>
+                                                <span className="mt-1 block text-sm text-muted">{text}</span>
+                                                <span className="mt-4 block text-sm wrap-anywhere">
+                                                    {firstSeller} cobra{' '}
+                                                    <Money
+                                                        cents={exampleCommission(
+                                                            EXAMPLE_CENTS,
+                                                            rate ?? 0,
+                                                            mode,
+                                                            ivaRateBps,
+                                                        )}
+                                                        className="font-medium"
+                                                    />
+                                                </span>
+                                            </button>
+                                        ))}
+                                    </div>
+                                </Question>
+                            </div>
+
+                            {serverError && (
+                                <div className="mt-6">
+                                    <ErrorText>{serverError}</ErrorText>
+                                </div>
                             )}
-                        </div>
-                    </form>
+
+                            <div className="mt-8 flex flex-wrap items-center gap-2 pb-6">
+                                <Button type="submit" size="lg" disabled={!canCalculate} loading={submitting}>
+                                    Calcular comisiones
+                                </Button>
+                                <Button variant="ghost" size="lg" disabled={submitting} onClick={changeFile}>
+                                    Cambiar archivo
+                                </Button>
+                            </div>
+                        </form>
+                    )}
                 </main>
             </div>
         </>

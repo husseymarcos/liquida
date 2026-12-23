@@ -43,7 +43,7 @@ func TestNewAccountsVerifyTheirEmailBeforeUsingTheirWorkspace(t *testing.T) {
 	})
 
 	client.Get(verificationPath(t, emails)).AssertRedirect(dashboard)
-	client.Get(dashboard).AssertRedirect(dashboard + "/onboarding")
+	client.Get(dashboard).AssertOK().AssertProp("offerOnboarding", true)
 	client.Get("/email/verify").AssertRedirect(dashboard)
 }
 
