@@ -76,10 +76,19 @@ func TestOnboardingPreviewReadsTheSalesFile(t *testing.T) {
 	if len(got.Missing) != 2 {
 		t.Errorf("missing = %v, want date and seller", got.Missing)
 	}
-	got = owner.Upload(path, url.Values{"column_map[date]": {"Emisión"}, "column_map[rep_code]": {"Quién"}}, salesFile(unknown)).
+	got = owner.Upload(path, url.Values{
+		"column_map[date]": {"Emisión"}, "column_map[rep_code]": {"Quién"},
+		"column_map[client_name]": {"Cliente"}, "column_map[gross_amount]": {"Importe"},
+	}, salesFile(unknown)).
 		AssertOK().JSON[actions.SalesReading]()
 	if got.SaleCount != 1 || got.Sellers[0] != "Ana" {
 		t.Errorf("reading = %+v, want the chosen columns applied", got)
+	}
+
+	misleading := "Fecha de alta,Fecha de venta,Vendedor,Cliente,Importe\n,2026-11-03,Ana,Casa,100\n"
+	got = owner.Upload(path, nil, salesFile(misleading)).AssertOK().JSON[actions.SalesReading]()
+	if got.Problem == "" || got.Mapping.Date != "Fecha de alta" || len(got.Headers) != 5 {
+		t.Errorf("reading = %+v, want the problem along with the guess to correct", got)
 	}
 }
 
@@ -160,7 +169,7 @@ func TestOnboardingAcceptsCellsPastedFromASpreadsheet(t *testing.T) {
 	pasted := webtest.File{
 		Field:   "file",
 		Name:    "ventas-pegadas.tsv",
-		Content: []byte("Fecha\tVendedor\tCliente\tImporte\r\n03/11/2026\tMartín Gómez\tCasa Sur\t$ 1.210,00\r\n04/11/2026\tMARTIN GOMEZ\tEl Faro\t$ 1.210,00"),
+		Content: []byte("Fecha\tVendedor\tCliente\tRubro\tImporte\r\n03/11/2026\tMartín Gómez\tCasa Sur\t\t$ 1.210,00\r\n04/11/2026\tMARTIN GOMEZ\tEl Faro\tBazar\t$ 1.210,00"),
 	}
 
 	client.ActingAs(&fix.owner).

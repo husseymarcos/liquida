@@ -43,6 +43,7 @@ type SalesReading struct {
 	ExcludedStatuses map[string]int           `json:"excluded_statuses"`
 	Sellers          []string                 `json:"sellers"`
 	Categories       []string                 `json:"categories"`
+	Problem          string                   `json:"problem"`
 }
 
 func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReading, error) {
@@ -50,9 +51,12 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 	if err != nil {
 		return SalesReading{}, err
 	}
+	if mapping == (importcsv.ColumnMapping{}) {
+		mapping = importcsv.GuessMapping(headers)
+	}
 	reading := SalesReading{
 		Headers:          headers,
-		Mapping:          fillMapping(mapping, importcsv.GuessMapping(headers)),
+		Mapping:          mapping,
 		Missing:          []importcsv.LogicalField{},
 		ExcludedStatuses: map[string]int{},
 		Sellers:          []string{},
@@ -68,14 +72,14 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 	}
 
 	if _, err := file.Seek(0, io.SeekStart); err != nil {
-		return SalesReading{}, err
+		return reading, err
 	}
 	result, err := importcsv.Parse(file, reading.Mapping, unpaidStatuses)
 	if err != nil {
-		return SalesReading{}, err
+		return reading, err
 	}
 	if len(result.Rows) == 0 {
-		return SalesReading{}, ErrNoSales
+		return reading, ErrNoSales
 	}
 
 	reading.ExcludedStatuses = result.ExcludedStatuses
@@ -96,7 +100,7 @@ func ReadSales(file io.ReadSeeker, mapping importcsv.ColumnMapping) (SalesReadin
 		}
 	}
 	if len(reading.Sellers) == 0 {
-		return SalesReading{}, ErrNoSellers
+		return reading, ErrNoSellers
 	}
 	return reading, nil
 }
@@ -197,20 +201,6 @@ func OnboardWorkspace(ctx context.Context, workspace models.Workspace, setup Onb
 		}
 		return registerImport(tx, template, setup.Sales.YearMonth, stored)
 	})
-}
-
-func fillMapping(chosen, guess importcsv.ColumnMapping) importcsv.ColumnMapping {
-	for _, field := range []struct{ chosen, guess *string }{
-		{&chosen.Date, &guess.Date},
-		{&chosen.RepCode, &guess.RepCode},
-		{&chosen.ClientName, &guess.ClientName},
-		{&chosen.GrossAmount, &guess.GrossAmount},
-	} {
-		if *field.chosen != "" {
-			*field.guess = *field.chosen
-		}
-	}
-	return guess
 }
 
 func appendName(list []string, name string) []string {

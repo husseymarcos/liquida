@@ -16,7 +16,8 @@ interface Props {
 
 type IvaChoice = 'included' | 'excluded';
 type RequiredField = 'date' | 'rep_code' | 'client_name' | 'gross_amount';
-type RequiredColumns = Record<RequiredField, string>;
+type ColumnField = RequiredField | 'category';
+type ColumnChoices = Record<ColumnField, string>;
 
 interface SalesReading {
     headers: string[];
@@ -31,6 +32,7 @@ interface SalesReading {
     excluded_statuses: Record<string, number>;
     sellers: string[];
     categories: string[];
+    problem: string;
 }
 
 interface CategoryRate {
@@ -42,16 +44,17 @@ const EXAMPLE_CENTS = 12_100_000;
 const STEPS = ['Ventas', 'Comisión'];
 const SELLERS_SHOWN = 8;
 
-const REQUIRED_COLUMNS: { field: RequiredField; label: string }[] = [
+const COLUMNS: { field: ColumnField; label: string; optional?: true }[] = [
     { field: 'date', label: 'Fecha' },
     { field: 'rep_code', label: 'Vendedor' },
     { field: 'client_name', label: 'Cliente' },
     { field: 'gross_amount', label: 'Importe' },
+    { field: 'category', label: 'Rubro (opcional)', optional: true },
 ];
 
-function requiredColumns(mapping: ColumnMapping): RequiredColumns {
-    const { date, rep_code, client_name, gross_amount } = mapping;
-    return { date, rep_code, client_name, gross_amount };
+function columnChoices(mapping: ColumnMapping): ColumnChoices {
+    const { date, rep_code, client_name, gross_amount, category } = mapping;
+    return { date, rep_code, client_name, gross_amount, category };
 }
 
 function looksLikeTable(text: string): boolean {
@@ -280,11 +283,12 @@ function ColumnsStep({
     sales: SalesReading;
     loading: boolean;
     error: string | null;
-    onConfirm: (columns: RequiredColumns) => void;
+    onConfirm: (columns: ColumnChoices) => void;
     onChangeFile: () => void;
 }) {
-    const [columns, setColumns] = useState(requiredColumns(sales.mapping));
+    const [columns, setColumns] = useState(columnChoices(sales.mapping));
     const chosen = Object.values(columns).filter(Boolean);
+    const incomplete = COLUMNS.some(({ field, optional }) => !optional && !columns[field]);
     const repeated = new Set(chosen).size < chosen.length;
 
     return (
@@ -296,7 +300,7 @@ function ColumnsStep({
         >
             <Question title="¿Qué hay en cada columna?" help="Elegí el título de la columna que tiene cada dato.">
                 <div className="grid gap-4 sm:grid-cols-2">
-                    {REQUIRED_COLUMNS.map(({ field, label }) => (
+                    {COLUMNS.map(({ field, label, optional }) => (
                         <div key={field} className="space-y-1">
                             <span className="block text-sm font-medium">{label}</span>
                             <Select
@@ -305,7 +309,7 @@ function ColumnsStep({
                                 value={columns[field]}
                                 onChange={(header) => setColumns({ ...columns, [field]: header })}
                                 options={[
-                                    { value: '', label: 'Elegir columna' },
+                                    { value: '', label: optional ? 'Ninguna' : 'Elegir columna' },
                                     ...sales.headers.filter(Boolean).map((h) => ({ value: h, label: h })),
                                 ]}
                             />
@@ -318,12 +322,7 @@ function ColumnsStep({
                 </div>
             </Question>
             <div className="mt-6 flex flex-wrap items-center gap-2 pb-6">
-                <Button
-                    type="submit"
-                    size="lg"
-                    loading={loading}
-                    disabled={repeated || chosen.length < REQUIRED_COLUMNS.length}
-                >
+                <Button type="submit" size="lg" loading={loading} disabled={repeated || incomplete}>
                     Continuar
                 </Button>
                 <Button variant="ghost" size="lg" disabled={loading} onClick={onChangeFile}>
@@ -447,7 +446,7 @@ export default function Create({ workspace, ivaRateBps }: Props) {
     const [iva, setIva] = useState<IvaChoice | null>(null);
     const [submitting, setSubmitting] = useState(false);
 
-    const readSales = async (nextFile: File, columns?: RequiredColumns) => {
+    const readSales = async (nextFile: File, columns?: ColumnMapping) => {
         setPreviewing(true);
         setPreviewError(null);
 
@@ -486,7 +485,8 @@ export default function Create({ workspace, ivaRateBps }: Props) {
 
             setFile(nextFile);
             setSales(payload);
-            setFixingColumns(payload.missing.length > 0);
+            setFixingColumns(payload.missing.length > 0 || payload.problem !== '');
+            setPreviewError(payload.problem || null);
             setCategoryRates((rates) => rates.filter((r) => payload.categories.includes(r.category)));
         } catch {
             setPreviewError('No pudimos conectarnos para leer el archivo. Probá de nuevo.');
@@ -594,7 +594,7 @@ export default function Create({ workspace, ivaRateBps }: Props) {
                             sales={sales}
                             loading={previewing}
                             error={previewError}
-                            onConfirm={(columns) => void readSales(file, columns)}
+                            onConfirm={(columns) => void readSales(file, { ...sales.mapping, ...columns })}
                             onChangeFile={changeFile}
                         />
                     )}
