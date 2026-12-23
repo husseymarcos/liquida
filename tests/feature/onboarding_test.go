@@ -31,12 +31,6 @@ func salesFile(content string) webtest.File {
 
 func onboardingForm() url.Values {
 	return url.Values{
-		"reps[0][name]":               {"martin gomez"},
-		"reps[0][code]":               {"Martín Gómez"},
-		"reps[1][name]":               {"Lucía F."},
-		"reps[1][code]":               {"Lucía Fernández"},
-		"reps[2][name]":               {"Pedro Sal"},
-		"reps[2][code]":               {""},
 		"default_rate_bps":            {"500"},
 		"category_rates[0][category]": {"climatizacion"},
 		"category_rates[0][rate_bps]": {"1000"},
@@ -44,18 +38,19 @@ func onboardingForm() url.Values {
 	}
 }
 
-func TestNewWorkspacesStartWithOnboarding(t *testing.T) {
+func TestNewWorkspacesAreOfferedOnboarding(t *testing.T) {
 	client := tests.New(t)
 	fix := buildAdminWorkspace(t, client)
 	home := workspaceURL(fix.workspace.ID, "")
 
 	client.Get(home + "/onboarding").AssertRedirect("/login")
-	client.ActingAs(&fix.owner).Get(home).AssertRedirect(home + "/onboarding")
+	client.ActingAs(&fix.owner).Get(home).AssertOK().AssertInertia("Workspaces/Show").AssertProp("offerOnboarding", true)
+	client.ActingAs(&fix.member).Get(home).AssertOK().AssertProp("offerOnboarding", false)
 	client.ActingAs(&fix.owner).Get(home + "/onboarding").AssertOK().AssertInertia("Onboarding/Create")
 	client.ActingAs(&fix.member).Get(home + "/onboarding").AssertForbidden()
 
 	client.Create(factories.Rep.For("workspace", fix.workspace))
-	client.ActingAs(&fix.owner).Get(home).AssertOK().AssertInertia("Workspaces/Show")
+	client.ActingAs(&fix.owner).Get(home).AssertOK().AssertInertia("Workspaces/Show").AssertProp("offerOnboarding", false)
 	client.ActingAs(&fix.owner).Get(home + "/onboarding").AssertRedirect(home)
 }
 
@@ -96,8 +91,8 @@ func TestOnboardingCalculatesTheFirstClose(t *testing.T) {
 	owner.Upload(workspaceURL(fix.workspace.ID, "/onboarding"), onboardingForm(), salesFile(firstSalesCSV)).
 		AssertRedirect(onboardingResultURL(t, client, fix.workspace))
 
-	client.AssertDatabaseCount("reps", 4)
-	client.AssertDatabaseHas("reps", db.Values{"workspace_id": fix.workspace.ID, "name": "Pedro Sal"})
+	client.AssertDatabaseCount("reps", 3)
+	client.AssertDatabaseHas("reps", db.Values{"workspace_id": fix.workspace.ID, "name": "Martín Gómez"})
 	resp := owner.Get(onboardingResultURL(t, client, fix.workspace)).AssertOK().
 		AssertInertia("Onboarding/Show").AssertProp("progress", "ready")
 
@@ -106,7 +101,7 @@ func TestOnboardingCalculatesTheFirstClose(t *testing.T) {
 	for _, rep := range dash.Reps {
 		payouts[rep.Name] = rep.NetPayoutCents
 	}
-	if payouts["martin gomez"] != 10000 || payouts["Lucía F."] != 10000 || payouts["Sofía Aguirre"] != 500 {
+	if payouts["Martín Gómez"] != 10000 || payouts["Lucía Fernández"] != 10000 || payouts["Sofía Aguirre"] != 500 {
 		t.Errorf("payouts = %v, want net-of-IVA commissions per rep", payouts)
 	}
 	if dash.Totals.NetPayoutCents != 20500 || !dash.Checks.Balanced {
@@ -148,30 +143,30 @@ func TestOnboardingRejectsInvalidSetup(t *testing.T) {
 
 	owner := client.ActingAs(&fix.owner)
 	owner.Upload(path, url.Values{}, salesFile(firstSalesCSV)).
-		AssertInvalid("reps", "default_rate_bps", "iva_mode")
+		AssertInvalid("default_rate_bps", "iva_mode")
 	owner.Upload(path, onboardingForm(), salesFile("Fecha;Vendedor;Cliente;Importe\nayer;Ana;Casa;100\n")).AssertInvalid("file")
+	owner.Upload(path, onboardingForm(), salesFile("Fecha;Vendedor;Cliente;Importe\n03/11/2026;;Casa;100\n")).AssertInvalid("file")
 
 	repeated := onboardingForm()
-	repeated.Set("reps[1][code]", "MARTIN GOMEZ")
-	owner.Upload(path, repeated, salesFile(firstSalesCSV)).AssertInvalid("reps.1.name")
+	repeated.Set("category_rates[1][category]", "CLIMATIZACIÓN")
+	repeated.Set("category_rates[1][rate_bps]", "800")
+	owner.Upload(path, repeated, salesFile(firstSalesCSV)).AssertInvalid("category_rates.1.category")
 	client.AssertDatabaseCount("reps", 0)
 }
 
-func TestOnboardingMatchesTypedSellersToTheFileIgnoringAccents(t *testing.T) {
+func TestOnboardingAcceptsCellsPastedFromASpreadsheet(t *testing.T) {
 	client := tests.New(t)
 	fix := buildAdminWorkspace(t, client)
-	form := onboardingForm()
-	form.Set("reps[0][name]", "Martin Gomez")
-	form.Set("reps[0][code]", "")
-
-	client.ActingAs(&fix.owner).Upload(workspaceURL(fix.workspace.ID, "/onboarding"), form, salesFile(firstSalesCSV))
-
-	reps, err := model.Query[models.Rep]().WhereEq("workspace_id", fix.workspace.ID).Get(client.Context())
-	if err != nil {
-		t.Fatal(err)
+	pasted := webtest.File{
+		Field:   "file",
+		Name:    "ventas-pegadas.tsv",
+		Content: []byte("Fecha\tVendedor\tCliente\tImporte\r\n03/11/2026\tMartín Gómez\tCasa Sur\t$ 1.210,00\r\n04/11/2026\tMARTIN GOMEZ\tEl Faro\t$ 1.210,00"),
 	}
-	if len(reps) != 4 {
-		t.Errorf("reps = %d, want 4 with no duplicate Martín", len(reps))
-	}
-	client.AssertDatabaseHas("statements", db.Values{"rep_id": reps[0].ID, "net_payout_cents": 10000})
+
+	client.ActingAs(&fix.owner).
+		Upload(workspaceURL(fix.workspace.ID, "/onboarding"), onboardingForm(), pasted).
+		AssertRedirect(onboardingResultURL(t, client, fix.workspace))
+
+	client.AssertDatabaseCount("reps", 1)
+	client.AssertDatabaseHas("statements", db.Values{"net_payout_cents": 10000})
 }

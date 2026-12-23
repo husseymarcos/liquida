@@ -5,7 +5,7 @@ import { flushSync } from 'react-dom';
 import { DETAILS, PeriodPicker, SUMMARIES, TILES } from '../../components/dashboardTiles';
 import type { TileId } from '../../components/dashboardTiles';
 import { ArrowUpRight, Eye, EyeOff } from '../../components/icons';
-import { Button, IconButton } from '../../components/system';
+import { Button, IconButton, buttonClass } from '../../components/system';
 import { EmptyState, primaryButtonClass } from '../../components/ui';
 import AppLayout from '../../layouts/AppLayout';
 import type { Dashboard } from '../../types/dashboard';
@@ -14,9 +14,10 @@ import type { WorkspaceProp } from '../../types/domain';
 interface Props {
     workspace: WorkspaceProp;
     dashboard: Dashboard;
+    offerOnboarding: boolean;
 }
 
-export default function Show({ workspace, dashboard }: Props) {
+export default function Show({ workspace, dashboard, offerOnboarding }: Props) {
     const [hidden, setHidden] = useState(false);
     const [expanded, setExpanded] = useState<TileId | null>(null);
     const [moving, setMoving] = useState<TileId | null>(null);
@@ -44,6 +45,24 @@ export default function Show({ workspace, dashboard }: Props) {
         window.addEventListener('keydown', onKey);
         return () => window.removeEventListener('keydown', onKey);
     }, [expanded, resize]);
+
+    if (!period && offerOnboarding) {
+        return (
+            <AppLayout workspace={workspace} title="Inicio" hideTitle>
+                <EmptyState title="Calculá las comisiones de tu primer mes">
+                    <p className="max-w-sm text-sm text-muted">
+                        Traé las ventas del mes, decinos qué porcentaje pagás y nosotros hacemos la cuenta.
+                    </p>
+                    <Link href={`${base}/onboarding`} className={buttonClass('primary', 'lg')}>
+                        Empezar con mis ventas
+                    </Link>
+                    <Link href={`${base}/periods/create`} className={buttonClass('ghost', 'sm')}>
+                        Configurar a mano
+                    </Link>
+                </EmptyState>
+            </AppLayout>
+        );
+    }
 
     if (!period) {
         return (
