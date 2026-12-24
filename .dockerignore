@@ -1,5 +1,9 @@
 .git
 .github
+.agents
+docs
+tests
+*_test.go
 node_modules
 public/build
 public/hot
@@ -10,5 +14,8 @@ storage/framework/air-queue
 storage/logs/*
 .env
 .env.deploy
+.kamal/secrets
+Dockerfile
+.dockerignore
 /liquida
 /app
