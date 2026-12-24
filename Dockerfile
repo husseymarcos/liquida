@@ -4,7 +4,9 @@ FROM node:24-bookworm-slim AS frontend
 WORKDIR /app
 COPY package.json package-lock.json ./
 RUN npm pkg delete scripts.prepare && npm ci
-COPY . .
+COPY vite.config.ts tsconfig.json ./
+COPY resources ./resources
+COPY public ./public
 RUN npm run build
 
 FROM golang:1.27-bookworm AS build

@@ -29,11 +29,17 @@ registry:
         - KAMAL_REGISTRY_PASSWORD
 
 # Runners start empty: reuse the layers of the previous build.
+# GitHub Actions uses its own datacenter-local cache; local deploys use GHCR.
 builder:
     arch: amd64
     cache:
-        type: registry
+<% if ENV["GITHUB_ACTIONS"] -%>
+        type: gha
         options: mode=max
+<% else -%>
+        type: registry
+        options: mode=max,compression=zstd
+<% end -%>
 
 # Worker and scheduler start together, once the web container is healthy.
 boot:
