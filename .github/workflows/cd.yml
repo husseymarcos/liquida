@@ -33,5 +33,6 @@ jobs:
         permissions:
             contents: read
             packages: write
+            id-token: write
         uses: husseymarcos/solarbeam/.github/workflows/deploy.yml@main
         secrets: inherit
